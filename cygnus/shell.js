@@ -1,21 +1,24 @@
 'use strict';
 (() => {
   const MAX = 5 * 1024 * 1024, ENVELOPE_MAX = 8 * 1024 * 1024, LABEL = 'cygnus-pages-sealed.v1';
-  const BRANCH_API = 'https://api.github.com/repos/WHYKEYSAY/whykeysay.github.io/git/ref/heads/cygnus-data';
+  const BRANCH_API = 'https://api.github.com/repos/WHYKEYSAY/whykeysay.github.io/git/ref/heads/';
+  const DAILY_BRANCH = 'cygnus-daily';
   const RAW_PREFIX = 'https://raw.githubusercontent.com/WHYKEYSAY/whykeysay.github.io/';
   const SIGNED_LATEST_URL = 'https://truenas-scale.tail40f7e3.ts.net:10000/cygnus/latest.json';
   const SIGNED_LATEST_JWK = 'eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6Ik5SbV9EOEk3UFpXM1Awd1FYaGhhc1pEWUNHQkE3TmpKYklhNnlQZ2x2VjAiLCJ5IjoiUGtxSjR2b252UHFfNUJrcjFnTVA3Ymt0TU5aMUR5Wkk2YjEwR0hiLWtmSSJ9';
   const FROZEN_GIT_COMMIT = '9c0fe01c95da8e1619cccc0e4d442d4c33014903';
   const SIGNED_SCHEMA = 'cygnus.pages-latest.v1', SIGNED_MAX = Math.ceil(ENVELOPE_MAX / 3) * 4 + 512;
   const SIGNED_MODE = [SIGNED_LATEST_URL,SIGNED_LATEST_JWK,FROZEN_GIT_COMMIT].some(value => !/^__CYGNUS_[A-Z0-9_]+__$/.test(value));
-  const POLL_MS = 300000, MANUAL_MS = 60000;
+  const POLL_MS = 300000, MANUAL_MS = 60000, LIVE_TIMEOUT_MS = 25000;
   const LANGUAGES = ['en','fr','zh'];
   const COPY = {
     en:{title:'Cygnus · Private snapshot',home:'Cygnus home',language:'Language',encrypted:'ENCRYPTED SNAPSHOT',eyebrow:'A PRIVATE VIEW',heading:'Your perspective.<br><span>Under your key.</span>',intro:'Unlock an encrypted, read-only snapshot of Cygnus.',password:'Snapshot password',unlock:'Unlock snapshot',unlocking:'Unlocking…',note:'Decrypted in this browser.<br>Your password is never saved or sent.',orbit:'CLARITY, HELD PRIVATELY.',viewer:'Unlocked snapshot',research:'READ-ONLY RESEARCH',details:'Refresh & snapshot details',automatic:'Auto refresh',refresh:'Refresh',lock:'Lock snapshot',publication:'NAS publication runs about every five minutes; this browser checks every five minutes while unlocked. Platform caching and hosting delays may apply. Automatic updates do not promote drafts to human-reviewed evidence.',private:'PRIVATE BY DESIGN',footer:'Encrypted updates are checked only while unlocked.',personal:'CYGNUS / PERSONAL',error:'Unable to unlock. Check the password or encrypted snapshot.',frame:'Cygnus read-only research snapshot',legacy:'This older snapshot has no translated variants. Its original text is shown.',stale:'STALE',published:'Published NAS snapshot',fallback:'Embedded fallback snapshot',refreshFailure:'Refresh unavailable or publication rejected',source:'Source as of',collector:'Collected',generated:'Snapshot generated',unavailable:'unavailable',lastFailure:'Last refresh failed; the prior snapshot remains visible and stale.',next:'Next check available',checking:'Checking for a new snapshot…',schedule:'Automatic checks run every five minutes while enabled; manual checks are limited to once a minute.',retry:'Next retry available',timezone:'Toronto time'},
     fr:{title:'Cygnus · Vue privée',home:'Accueil Cygnus',language:'Langue',encrypted:'VUE CHIFFRÉE',eyebrow:'UN REGARD PRIVÉ',heading:'Votre perspective.<br><span>Sous votre clé.</span>',intro:'Ouvrez une vue chiffrée de Cygnus, en lecture seule.',password:'Mot de passe de la vue',unlock:'Ouvrir la vue',unlocking:'Déverrouillage…',note:'Déchiffré dans ce navigateur.<br>Votre mot de passe n’est ni conservé ni transmis.',orbit:'LA CLARTÉ, EN TOUTE INTIMITÉ.',viewer:'Vue déverrouillée',research:'RECHERCHE EN LECTURE SEULE',details:'Actualisation et détails',automatic:'Actualisation auto',refresh:'Actualiser',lock:'Verrouiller',publication:'Le NAS publie environ toutes les cinq minutes ; ce navigateur vérifie les mises à jour toutes les cinq minutes pendant que la vue est ouverte. Le cache et l’hébergement peuvent ajouter un délai. Les mises à jour ne transforment pas les brouillons en preuves validées par une personne.',private:'PRIVÉ DÈS LA CONCEPTION',footer:'Les mises à jour chiffrées sont vérifiées uniquement quand la vue est ouverte.',personal:'CYGNUS / PERSONNEL',error:'Impossible de déverrouiller. Vérifiez le mot de passe ou la vue chiffrée.',frame:'Vue de recherche Cygnus en lecture seule',legacy:'Cette ancienne vue ne contient pas de traductions. Son texte original est affiché.',stale:'PÉRIMÉ',published:'Vue publiée par le NAS',fallback:'Vue de secours intégrée',refreshFailure:'Actualisation indisponible ou publication refusée',source:'Sources au',collector:'Collecte',generated:'Vue générée',unavailable:'indisponible',lastFailure:'La dernière actualisation a échoué ; la vue précédente reste visible et périmée.',next:'Prochaine vérification possible',checking:'Recherche d’un nouvel instantané…',schedule:'Les vérifications automatiques ont lieu toutes les cinq minutes ; les vérifications manuelles sont limitées à une par minute.',retry:'Prochaine tentative possible',timezone:'heure de Toronto'},
     zh:{title:'Cygnus · 私人研究快照',home:'Cygnus 首页',language:'语言',encrypted:'加密研究快照',eyebrow:'私人研究视角',heading:'你的视角。<br><span>由你解锁。</span>',intro:'解锁 Cygnus 加密只读研究快照。',password:'快照密码',unlock:'解锁快照',unlocking:'正在解锁…',note:'仅在此浏览器解密。<br>本页不保存或发送你的密码。',orbit:'清晰判断，私密掌握。',viewer:'已解锁研究快照',research:'只读研究',details:'刷新与快照详情',automatic:'自动刷新',refresh:'刷新',lock:'锁定快照',publication:'NAS 约每五分钟发布一次；解锁期间，浏览器约每五分钟检查更新。缓存和托管平台可能产生延迟。自动更新不会把草稿变成人工审核通过的证据。',private:'隐私优先',footer:'仅在解锁期间检查加密更新。',personal:'CYGNUS / 私人',error:'无法解锁，请核对密码或加密快照。',frame:'Cygnus 只读研究快照',legacy:'此旧快照尚无三语版本，当前显示原始文字。',stale:'已过期',published:'NAS 发布快照',fallback:'内嵌备用快照',refreshFailure:'刷新不可用或发布内容未通过核验',source:'来源截至',collector:'采集完成',generated:'快照生成',unavailable:'不可用',lastFailure:'上次刷新失败；保留上一份快照并标记为过期。',next:'下次可检查时间',checking:'正在检查快照更新…',schedule:'自动检查约每五分钟一次；手动检查最多每分钟一次。',retry:'下次可重试时间',timezone:'多伦多时间'}
   };
-  let currentCommit = null, signedAccepted = false, lastAttempt = -Infinity, retryAfter = 0;
+  const DAILY_SOURCE = {en:'Daily GitHub backup',fr:'Vue de secours quotidienne sur GitHub',zh:'GitHub 每日备用快照'};
+  const LIVE_UNAVAILABLE = {en:'Live refresh unavailable',fr:'Actualisation en direct indisponible',zh:'实时刷新不可用'};
+  let currentCommit = null, lastAttempt = -Infinity, retryAfter = 0;
   const enc = new TextEncoder(), dec = new TextDecoder('utf-8', {fatal:true});
   const signedPrefix = enc.encode(SIGNED_SCHEMA + '\n');
   const $ = id => document.getElementById(id);
@@ -85,17 +88,20 @@
   }
   function status() {
     if (!current) return;
-    const stale = Boolean(failure) || current.source_as_of === null || current.collector_as_of === null || ['generated_at','collector_as_of'].some(k => current[k] !== null && Date.now() - utc(current[k]) > 15 * 60000);
+    const stale = failure === 'refresh' || current.source_as_of === null || current.collector_as_of === null || ['generated_at','collector_as_of'].some(k => current[k] !== null && Date.now() - utc(current[k]) > 15 * 60000);
     const t = COPY[language];
-    $('status').textContent = `${stale ? t.stale + ' · ' : ''}${t[current.view_source] || t.published}${failure ? ' · ' + t.refreshFailure : ''} · ${t.source} ${formatted(current.source_as_of)} · ${t.collector} ${formatted(current.collector_as_of)} · ${t.generated} ${formatted(current.generated_at)}`;
+    const daily = current.view_source === 'daily';
+    const source = daily ? DAILY_SOURCE[language] : t[current.view_source] || t.published;
+    const problem = failure === 'live' ? LIVE_UNAVAILABLE[language] : failure ? t.refreshFailure : '';
+    $('status').textContent = `${stale ? t.stale + ' · ' : ''}${source}${problem ? ' · ' + problem : ''} · ${t.source} ${formatted(current.source_as_of)} · ${t.collector} ${formatted(current.collector_as_of)} · ${t.generated} ${formatted(current.generated_at)}`;
     $('status').dataset.stale = String(stale);
-    $('summary-status').textContent = failure ? t.refreshFailure : stale ? t.stale : '';
-    $('summary-status').hidden = !stale;
+    $('summary-status').textContent = daily ? `${source}${stale ? ' · ' + t.stale : ''}` : problem || (stale ? t.stale : '');
+    $('summary-status').hidden = !stale && !daily;
     $('status').dataset.generatedAt = current.generated_at;
     $('status').dataset.sourceAsOf = current.source_as_of || '';
     $('status').dataset.collectorAsOf = current.collector_as_of || '';
     $('status').title = [current.source_as_of,current.collector_as_of,current.generated_at].filter(x => x !== null).join(' · ');
-    $('last-failure').textContent = failure ? t.lastFailure : '';
+    $('last-failure').textContent = failure === 'refresh' ? t.lastFailure : '';
   }
   async function readJSON(response, limit = MAX) {
     if (!response.ok || response.redirected || !response.body || Number(response.headers.get('content-length') || 0) > limit) throw Error('Unavailable');
@@ -128,6 +134,9 @@
     const {url,jwk} = signedLatestConfig();
     const response = await fetch(url,options);
     if (response.url !== url) throw Error('Unexpected signed publication endpoint');
+    return verifySignedEnvelope(response,jwk);
+  }
+  async function verifySignedEnvelope(response,jwk) {
     const receipt = await readJSON(response,SIGNED_MAX);
     if (!receipt || Object.keys(receipt).sort().join('|') !== 'payload|schema|signature' || receipt.schema !== SIGNED_SCHEMA) throw Error('Invalid signed publication');
     const payload = bytes(receipt.payload,undefined,ENVELOPE_MAX), signature = bytes(receipt.signature,64);
@@ -137,13 +146,15 @@
     if (!await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,signature,signed)) throw Error('Invalid publication signature');
     return JSON.parse(dec.decode(payload));
   }
-  async function gitEnvelope(options, frozen = null) {
+  async function gitEnvelope(options, frozen = null, jwk = null) {
     let commit = frozen;
     if (commit === null) {
-      const response = await fetch(BRANCH_API,options);
-      if (response.url !== BRANCH_API) throw Error('Unexpected ref endpoint');
+      const branch = jwk ? DAILY_BRANCH : 'cygnus-data';
+      const api = BRANCH_API + branch;
+      const response = await fetch(api,options);
+      if (response.url !== api) throw Error('Unexpected ref endpoint');
       const ref = await readJSON(response,16384);
-      if (ref.ref !== 'refs/heads/cygnus-data' || ref.object?.type !== 'commit') throw Error('Invalid branch ref');
+      if (ref.ref !== 'refs/heads/' + branch || ref.object?.type !== 'commit') throw Error('Invalid branch ref');
       commit = ref.object.sha;
     }
     if (typeof commit !== 'string' || !/^[a-f0-9]{40}$/.test(commit)) throw Error('Invalid commit');
@@ -151,7 +162,8 @@
     const url = RAW_PREFIX + commit + '/cygnus/payload.enc.json';
     const response = await fetch(url,options);
     if (response.url !== url) throw Error('Unexpected data endpoint');
-    return {commit,envelope:await readJSON(response,ENVELOPE_MAX)};
+    const envelope = jwk ? await verifySignedEnvelope(response,jwk) : await readJSON(response,ENVELOPE_MAX);
+    return {commit,envelope};
   }
   async function decrypt(envelope, key, id) {
     if (envelope.schema !== 'cygnus.pages-sealed.v1' || envelope.compression !== 'gzip' || envelope.recipient_id !== id || envelope.cipher?.name !== 'AES-GCM' || envelope.cipher.aad !== LABEL) throw Error('Invalid publication');
@@ -195,9 +207,9 @@
     mount();
     failure = ''; status();
   }
-  async function publicationRequest(operation) {
+  async function publicationRequest(operation, timeoutMs = 10000) {
     const controller = new AbortController(); active = controller;
-    const timeout = setTimeout(() => controller.abort(),10000);
+    const timeout = setTimeout(() => controller.abort(),timeoutMs);
     try {
       return await operation({credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
     } finally {
@@ -205,12 +217,13 @@
       if (active === controller) active = null;
     }
   }
-  async function showGit(attempt,key,id,frozen = null) {
-    const result = await publicationRequest(options => gitEnvelope(options,frozen));
+  async function showGit(attempt,key,id,frozen = null,jwk = null) {
+    const result = await publicationRequest(options => gitEnvelope(options,frozen,jwk));
     if (!result || attempt !== generation) return;
     const bundle = await decrypt(result.envelope,key,id);
     if (attempt !== generation) return;
-    display(bundle); currentCommit = result.commit;
+    display(bundle,jwk ? 'daily' : frozen ? 'fallback' : 'published');
+    currentCommit = result.commit;
   }
   async function pull() {
     if (!privateKey || pulling) return;
@@ -225,11 +238,11 @@
     $('refresh').disabled = true; nextCheck('checking');
     try {
       if (SIGNED_MODE) {
-        const envelope = await publicationRequest(signedEnvelope);
+        const envelope = await publicationRequest(signedEnvelope,LIVE_TIMEOUT_MS);
         if (attempt !== generation) return;
         const bundle = await decrypt(envelope,key,id);
         if (attempt !== generation) return;
-        display(bundle); signedAccepted = true;
+        display(bundle);
       } else {
         await showGit(attempt,key,id);
       }
@@ -238,13 +251,18 @@
       retryAfter = 0;
       nextCheck('schedule');
     } catch (_) {
-      if (attempt === generation && SIGNED_MODE && !signedAccepted && currentCommit !== FROZEN_GIT_COMMIT) {
-        try { await showGit(attempt,key,id,FROZEN_GIT_COMMIT); }
-        catch (_) { /* Keep the embedded view when both publication sources fail. */ }
+      if (attempt === generation && SIGNED_MODE) {
+        try { await showGit(attempt,key,id,null,signedLatestConfig().jwk); }
+        catch (_) {
+          if (attempt === generation && current.view_source === 'fallback' && currentCommit !== FROZEN_GIT_COMMIT) {
+            try { await showGit(attempt,key,id,FROZEN_GIT_COMMIT); }
+            catch (_) { /* Keep the current view. */ }
+          }
+        }
       }
       if (attempt === generation) {
-        retryAfter = Date.now() + POLL_MS;
-        failure = 'refresh'; status();
+        retryAfter = lastAttempt + POLL_MS;
+        failure = current.view_source === 'daily' ? 'live' : 'refresh'; status();
         nextCheck('retry',retryAfter);
       }
     } finally {
@@ -259,7 +277,7 @@
     window.CygnusResearch?.lock();
     generation++; clearInterval(timer); clearInterval(freshnessTimer); timer = freshnessTimer = null;
     if (active) active.abort(); active = null;
-    privateKey = null; recipientId = null; current = null; currentBundle = null; currentCommit = null; signedAccepted = false; failure = ''; pulling = false;
+    privateKey = null; recipientId = null; current = null; currentBundle = null; currentCommit = null; failure = ''; pulling = false;
     renderedHash = renderedLanguage = null; unlockError = false;
     const frame = $('frame-slot').querySelector('iframe');
     if (frame) { frame.removeAttribute('srcdoc'); frame.src = 'about:blank'; frame.remove(); }
