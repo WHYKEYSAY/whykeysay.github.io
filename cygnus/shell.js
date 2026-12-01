@@ -18,6 +18,11 @@
   };
   const DAILY_SOURCE = {en:'Daily GitHub backup',fr:'Vue de secours quotidienne sur GitHub',zh:'GitHub 每日备用快照'};
   const LIVE_UNAVAILABLE = {en:'Live refresh unavailable',fr:'Actualisation en direct indisponible',zh:'实时刷新不可用'};
+  const LOCAL_ACCESS_HELP = {
+    en:'For local NAS access, allow Local network access for this site in your browser’s site settings, then choose Refresh.',
+    fr:'Pour accéder au NAS en local, autorisez l’accès au réseau local pour ce site dans votre navigateur, puis choisissez Actualiser.',
+    zh:'若通过本地网络访问 NAS，请在浏览器的网站设置中允许此网站访问本地网络，然后点击「刷新」。'
+  };
   let currentCommit = null, lastAttempt = -Infinity, retryAfter = 0;
   const enc = new TextEncoder(), dec = new TextDecoder('utf-8', {fatal:true});
   const signedPrefix = enc.encode(SIGNED_SCHEMA + '\n');
@@ -25,6 +30,7 @@
   let privateKey = null, recipientId = null, generation = 0, timer = null, freshnessTimer = null, active = null;
   let current = null, currentBundle = null, renderedHash = null, renderedLanguage = null;
   let failure = '', pulling = false, language = 'zh', unlockError = false, nextState = '', nextAt = null;
+  let localAccessDenied = false;
   const hex = bytes => Array.from(bytes, x => x.toString(16).padStart(2,'0')).join('');
   function formatted(value) {
     if (value === null) return COPY[language].unavailable;
@@ -101,7 +107,7 @@
     $('status').dataset.sourceAsOf = current.source_as_of || '';
     $('status').dataset.collectorAsOf = current.collector_as_of || '';
     $('status').title = [current.source_as_of,current.collector_as_of,current.generated_at].filter(x => x !== null).join(' · ');
-    $('last-failure').textContent = failure === 'refresh' ? t.lastFailure : '';
+    $('last-failure').textContent = localAccessDenied ? LOCAL_ACCESS_HELP[language] : (failure === 'refresh' ? t.lastFailure : '');
   }
   async function readJSON(response, limit = MAX) {
     if (!response.ok || response.redirected || !response.body || Number(response.headers.get('content-length') || 0) > limit) throw Error('Unavailable');
@@ -205,7 +211,7 @@
     currentBundle = bundle;
     current = {view_source:viewSource,generated_at:bundle.generated_at,source_as_of:bundle.source_as_of,collector_as_of:bundle.collector_as_of,content_hash:bundle.content_hash,bundle_identity:identity(bundle)};
     mount();
-    failure = ''; status();
+    failure = ''; localAccessDenied = false; status();
   }
   async function publicationRequest(operation, timeoutMs = 10000) {
     const controller = new AbortController(); active = controller;
@@ -224,6 +230,10 @@
     if (attempt !== generation) return;
     display(bundle,jwk ? 'daily' : frozen ? 'fallback' : 'published');
     currentCommit = result.commit;
+  }
+  async function isLocalAccessDenied() {
+    try { return (await navigator.permissions.query({name:'local-network'})).state === 'denied'; }
+    catch (_) { return false; }
   }
   async function pull() {
     if (!privateKey || pulling) return;
@@ -251,7 +261,10 @@
       retryAfter = 0;
       nextCheck('schedule');
     } catch (_) {
+      let denied = false;
       if (attempt === generation && SIGNED_MODE) {
+        denied = await isLocalAccessDenied();
+        if (attempt !== generation) return;
         try { await showGit(attempt,key,id,null,signedLatestConfig().jwk); }
         catch (_) {
           if (attempt === generation && current.view_source === 'fallback' && currentCommit !== FROZEN_GIT_COMMIT) {
@@ -262,6 +275,7 @@
       }
       if (attempt === generation) {
         retryAfter = lastAttempt + POLL_MS;
+        localAccessDenied = denied;
         failure = current.view_source === 'daily' ? 'live' : 'refresh'; status();
         nextCheck('retry',retryAfter);
       }
@@ -278,6 +292,7 @@
     generation++; clearInterval(timer); clearInterval(freshnessTimer); timer = freshnessTimer = null;
     if (active) active.abort(); active = null;
     privateKey = null; recipientId = null; current = null; currentBundle = null; currentCommit = null; failure = ''; pulling = false;
+    localAccessDenied = false;
     renderedHash = renderedLanguage = null; unlockError = false;
     const frame = $('frame-slot').querySelector('iframe');
     if (frame) { frame.removeAttribute('srcdoc'); frame.src = 'about:blank'; frame.remove(); }
