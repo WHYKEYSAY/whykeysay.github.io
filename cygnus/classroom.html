@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
+<title>Cygnus · 夜雨研究</title>
+<link rel="stylesheet" href="./classroom.css?v=1f986dcfc0fd0bd9">
+<script defer src="./classroom-ui.js?v=1cec67d95a0fc3a9"></script>
+</head>
+<body>
+<div class="wrap" id="waiting" role="status">请从已解锁的 Cygnus 打开研究页。</div>
+<main id="main" class="wrap" hidden>
+<div class="row apart toolbar"><div class="row"><span class="eyebrow">CYGNUS &nbsp;/&nbsp; IWM</span><span class="muted" id="clock"></span></div><div class="row"><button class="quiet" id="askJump">提问 Cygnus ↗</button><button class="quiet" id="refresh">刷新快照</button></div></div>
+<p class="muted" id="translation" hidden></p><p role="status" id="mainStatus"></p>
+<section id="today"><div class="heading"><h1>策略建议</h1><span class="tag">基于收盘数据的研究规则</span></div>
+    <div class="hero">
+      <article class="lead">
+        <div class="row"><span class="label">研究建议</span><span class="local">研究参考 · 未连接实盘</span></div>
+        <h2 id="forecast">等待读取</h2>
+        <p id="brief"></p><ul id="reasons"></ul>
+        <div class="row" id="leadNav">
+          <button data-go="backtest">查看回测依据 →</button>
+          <button data-go="options">比较期权风险 →</button>
+        </div>
+      </article>
+      <article class="signal">
+        <div class="row apart"><h3>相对强弱</h3><span class="muted" id="window"></span></div>
+        <div id="assets"></div>
+        <div class="aside" id="marketDate"></div>
+      </article>
+    </div>
+<div class="summaryline" id="macro"></div>
+    <details id="macroDetails" class="box" hidden>
+      <summary>查看 Cygnus 宏观数据及来源</summary>
+      <div class="scroll"><table id="macroRows"></table></div>
+      <p class="muted">这些指标用于复盘背景，旧值和已撤回数据不参与规则判断。</p>
+    </details>
+    <details class="box" id="historyBox"><summary>历史建议</summary><div id="history" class="history"></div></details>
+  </section>
+  <section id="library"><div class="heading"><h2>夜雨课堂与动态</h2><span class="muted">可检索已同步的课堂和频道摘要</span></div>
+    <div class="row sourcesQuick" id="sourceSummary" aria-label="按来源打开资料"></div>
+    <div class="box sourcebox">
+      <div class="tools">
+        <input type="search" id="search" aria-label="搜索标的或课堂内容" placeholder="搜索标的或关键词，如 IWM">
+        <select id="sourceType" aria-label="资料来源"><option value="">全部来源</option><option value="class">课堂复盘</option><option value="desk">标的清单</option><option value="discord">Discord</option><option value="video">新增视频</option></select>
+        <select id="reviewType" aria-label="复核状态"><option value="">全部状态</option><option value="unreviewed">待复核</option><option value="reviewed">已复核</option><option value="rejected">已排除</option></select>
+        <span id="sourceCount" class="muted" role="status"></span>
+      </div>
+      <div class="shelf">
+        <div id="records" aria-label="资料列表"></div>
+        <article id="reader" aria-label="资料详情"><p class="muted">选择左侧内容查看详情。</p></article>
+      </div>
+      <div id="reviewStatus" role="status"></div>
+    </div>
+    <p class="muted note">复核标记仅供本页整理，刷新或锁定后清除。外部观点不会自动改变研究结论。</p>
+  </section>
+  <section id="backtest">
+    <div class="heading"><div><p class="eyebrow">IWM &nbsp; / &nbsp; BACKTEST</p><h2>策略回测</h2></div><span class="muted" id="period"></span></div>
+    <article class="box">
+      <div class="row apart"><h3>IWM 相对弱势做空</h3><span class="tag">ETF 日线 · 不含期权收益</span></div>
+      <p class="intro">回看期内 IWM 下跌且跑输 SPY 和 QQQ，下一交易日开盘模拟做空 IWM，持有至规定交易日收盘。无信号时持有现金。</p>
+      <div class="row apart lineTop">
+        <h3>对比规则</h3>
+        <span class="muted">样本外净收益与完成笔数 · 点选复算</span>
+      </div>
+      <div id="variants" class="row"></div>
+      <div id="forward" class="muted"></div>
+      <form id="runForm" class="fields">
+        <label>回看交易日<input name="lookback" type="number" min="1" max="252" step="1" value="10" required></label>
+        <label>持有交易日<input name="hold" type="number" min="1" max="63" step="1" value="5" required></label>
+        <label>单边成本（基点）<input name="cost_bps" type="number" min="0" max="500" step="0.1" value="10" required></label>
+        <div class="row"><button>运行回测</button><button type="button" id="saveCandidate" class="quiet" disabled>本页对比</button></div>
+      </form>
+      <p role="status" id="testStatus"></p>
+      <p role="status" id="saveStatus"></p>
+      <div id="results" hidden>
+        <div class="row apart lineTop"><h3>样本外表现</h3><span id="qualified" class="tag"></span></div>
+        <div id="metrics" class="metrics"></div>
+        <div class="row legend"><span>累计收益率</span><i class="strategy"></i>弱势策略<i class="bench"></i>持续做空 IWM<span>现金基准 0%</span></div>
+        <div id="equity" class="plot"></div>
+        <div class="scroll"><table id="summary"></table></div>
+        <details id="walk" hidden>
+          <summary>逐半年检查样本外表现</summary>
+          <p class="muted">固定同一规则滚动观察。按平仓日统计笔数，按期初测试本金计算各半年收益贡献，跨期持仓按市值计入。</p>
+          <div class="scroll"><table id="walkRows"></table></div>
+        </details>
+        <details><summary id="tradesLabel">模拟交易明细</summary><div class="scroll trades"><table id="trades"></table></div></details>
+        <ul id="notes" class="muted"></ul>
+      </div>
+    </article>
+  </section>
+  <section id="options">
+    <div class="heading"><div><p class="eyebrow">IWM &nbsp; / &nbsp; OPTIONS</p><h2>期权演算</h2></div><span id="quoteTime" class="muted"></span></div>
+    <div class="box">
+      <div class="optiongrid">
+        <div>
+          <div class="switch" aria-label="选择 IWM 看跌价差">
+            <button type="button" data-kind="PDS" aria-pressed="true">PDS · 买入看跌价差</button>
+            <button type="button" data-kind="CCS" aria-pressed="false">CCS · 卖出看涨价差</button>
+          </div>
+          <form id="calcForm" class="fields">
+            <label>到期日<input type="date" name="expiry" required></label>
+            <label>组合数<input type="number" name="quantity" min="1" step="1" value="1" required></label>
+            <label>较低行权价<input type="number" name="low" min="0.01" step="0.01" required></label>
+            <label>较高行权价<input type="number" name="high" min="0.01" step="0.01" required></label>
+            <label><span id="cashLabel">净支出 / 股</span><input type="number" name="premium" min="0.01" step="0.01" required></label>
+            <label>总费用（美元）<input type="number" name="fees" min="0" step="0.01" value="0" required></label>
+            <button>计算到期盈亏</button><button type="button" class="quiet" id="useMid">使用快照中间价</button>
+          </form>
+          <div id="legs"></div><p id="quoteInfo" class="muted"></p>
+        </div>
+        <div>
+          <div class="row apart"><h3>IWM 到期盈亏</h3><span class="tag">美元 · 每张 100 股</span></div>
+          <p role="status" id="calcStatus"></p>
+          <div id="risk" class="metrics"></div>
+          <div class="plot" id="payoff"></div>
+          <p class="muted">按到期内在价值演算。提前平仓价值受剩余时间、波动率和流动性影响。卖出腿可能提前被指派，到期落在两个行权价之间可能留下正股空头。</p>
+        </div>
+      </div>
+      <div id="replay" hidden></div>
+
+      <div class="row apart lineTop">
+        <p class="muted">核对行权价、净价和最大亏损后，可生成复核草稿。</p>
+        <button data-go="ticket">前往委托复核 →</button>
+      </div>
+    </div>
+  </section>
+  <section id="review">
+    <div class="heading"><h2>委托复核</h2><button class="quiet" data-go="options">← 修改期权参数</button></div>
+    <article class="box">
+      <div class="row apart"><h3 id="ticketTitle">IWM 组合</h3><span class="tag warn">仅供核对 · 不会提交委托</span></div>
+      <p class="intro" id="ticketQuote"></p>
+      <div id="ticketRisk" class="metrics"></div>
+      <div class="notice">
+        <strong>交给 AI 复核前</strong>
+        <ul>
+          <li>检查到期日、两腿方向、组数和整组净限价。历史报价不保证可以成交。</li>
+          <li>核对账户、购买力、佣金以及提前指派风险。到期若只处理一腿，可能留下股票头寸。</li>
+          <li>点击按钮只会生成并复制草稿。粘贴到 ChatGPT 后，可申请 IBKR 组合预览。实际提交由你在券商端确认。</li>
+        </ul>
+      </div>
+      <button id="draft" disabled>生成并复制复核草稿</button>
+      <p role="status" id="draftStatus"></p>
+      <div id="draftOutput" hidden><div class="multiline" id="aiText"></div><pre id="ticket"></pre>
+        <button class="quiet" id="copy">复制草稿</button>
+      </div>
+      <details><summary>本页临时草稿</summary><div id="drafts" class="history"></div></details>
+    </article>
+  </section>
+  <footer>时间按美东显示 · 仅在此页面演算，锁定后清除。</footer>
+</main>
+</body>
+</html>

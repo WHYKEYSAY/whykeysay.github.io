@@ -75,7 +75,7 @@
     $('local-note').innerHTML = t.note;
     $('unlock-label').textContent = $('unlock').disabled ? t.unlocking : t.unlock;
     $('error').textContent = unlockError ? t.error : '';
-    window.CygnusResearch?.setLanguage(language);
+    window.CygnusResearch?.setLanguage(language); classroom.language();
     nextCheck(nextState,nextAt); mount(); status();
   }
   function bytes(value, expected, limit = MAX) {
@@ -171,7 +171,7 @@
     const envelope = jwk ? await verifySignedEnvelope(response,jwk) : await readJSON(response,ENVELOPE_MAX);
     return {commit,envelope};
   }
-  async function decrypt(envelope, key, id) {
+  async function openSealed(envelope, key, id) {
     if (envelope.schema !== 'cygnus.pages-sealed.v1' || envelope.compression !== 'gzip' || envelope.recipient_id !== id || envelope.cipher?.name !== 'AES-GCM' || envelope.cipher.aad !== LABEL) throw Error('Invalid publication');
     let raw = new Uint8Array(await crypto.subtle.decrypt({name:'RSA-OAEP',label:enc.encode(LABEL)}, key, bytes(envelope.wrapped_key,384)));
     let aes;
@@ -183,6 +183,10 @@
       if (typeof DecompressionStream !== 'function') throw Error('Gzip not supported');
       bundle = await readJSON(new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))));
     } finally { plain.fill(0); plain = null; }
+    return bundle;
+  }
+  async function decrypt(envelope, key, id) {
+    const bundle = await openSealed(envelope, key, id);
     if (bundle.schema_version !== 'cygnus.pages-live-bundle.v1' || typeof bundle.html !== 'string' || enc.encode(bundle.html).length > MAX || enc.encode(JSON.stringify(bundle)).length > MAX) throw Error('Invalid bundle');
     for (const field of ['generated_at','source_as_of','collector_as_of']) {
       if (!Object.prototype.hasOwnProperty.call(bundle,field)) throw Error('Missing clock field');
@@ -285,10 +289,10 @@
   }
   function schedule() {
     clearInterval(timer); timer = null;
-    if (privateKey && $('automatic').checked) timer = setInterval(pull,POLL_MS);
+    if (privateKey && $('automatic').checked) timer = setInterval(()=>{pull();classroom.refresh();},POLL_MS);
   }
   function lock() {
-    window.CygnusResearch?.lock();
+    classroom.clear(); window.CygnusResearch?.lock();
     generation++; clearInterval(timer); clearInterval(freshnessTimer); timer = freshnessTimer = null;
     if (active) active.abort(); active = null;
     privateKey = null; recipientId = null; current = null; currentBundle = null; currentCommit = null; failure = ''; pulling = false;
@@ -303,6 +307,164 @@
     $('viewer').hidden = true; $('gate').hidden = false; $('footer').hidden = false;
     $('password').value = ''; $('error').textContent = ''; $('password').removeAttribute('aria-invalid'); $('unlock').disabled = false; setLanguage(language); $('password').focus();
   }
+// Private classroom controller. Inserted inside the existing signed-reader closure.
+// The macro stream and classroom stream share only the established recipient key.
+const classroom = (() => {
+  const SPKI = 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAErixcjrviCQI5M0coRmnV0DSbKyHACiD6W6JhFOprXmQBJqulhkF7RT1xi0X+komvGwXFFshCq1MXYQtVAKEpEQ==';
+  const URL_PATH = './classroom.enc.json';
+  const DOMAIN = 'cygnus.classroom.release.v1';
+  const views = ['macro','today','library','backtest','options','ticket'];
+  const copy = {
+    zh:{nav:['宏观研究','策略建议','夜雨课堂','策略回测','期权演算','委托复核'],title:'私人研究工作台',load:'正在核验研究快照…',fail:'课堂快照暂不可用，宏观研究仍可查看。',old:'更新未通过检查，保留先前快照。',time:'研究快照',reload:'重新检查',newer:'有新数据，载入会清除本页临时标记和草稿。',apply:'载入更新',gate:'宏观研究 · 课堂 · 回测 · 期权演算',macro:'宏观快照'},
+    en:{nav:['Macro','Signals','Classroom','Backtest','Options','Review'],title:'Private research workspace',load:'Verifying classroom data…',fail:'Classroom data unavailable. Macro research remains available.',old:'Update unavailable. Showing the previous snapshot.',time:'Research snapshot',reload:'Check again',newer:'New data available. Loading it clears temporary notes and drafts.',apply:'Load update',gate:'Macro · Classroom · Backtest · Options',macro:'Macro snapshot'},
+    fr:{nav:['Macro','Signaux','Cours','Simulation','Options','Vérification'],title:'Espace de recherche privé',load:'Vérification en cours…',fail:'Cours indisponibles. La recherche macro reste accessible.',old:'Mise à jour indisponible. Affichage du dernier instantané.',time:'Instantané de recherche',reload:'Vérifier',newer:'Mise à jour disponible. Son chargement efface les notes et brouillons temporaires.',apply:'Charger',gate:'Macro · Cours · Simulation · Options',macro:'Instantané macro'}
+  };
+  const nav=$('classroom-tabs'), pane=$('classroom-pane'), slot=$('classroom-frame'),
+        buttons=Array.from(nav.querySelectorAll('[data-view]'));
+  let screen='macro', frame=null, ready=false, shown=null, waiting=null, busy=null, failed=false, lastCheck=0;
+  function selected(){
+    const key=location.hash.slice(1);
+    return views.includes(key)?key:(key==='yeyu'||key==='classroom'?'library':'macro');
+  }
+  function paint(){
+    const t=copy[language];
+    nav.setAttribute('aria-label',t.title);
+    $('classroom-gate').textContent=t.gate;
+    const macro=document.querySelector('#publication-summary .summary-label');
+    if(macro)macro.textContent=t.macro;
+    buttons.forEach((button,i)=>{
+      button.textContent=t.nav[i];
+      if(button.dataset.view===screen)button.setAttribute('aria-current','page');
+      else button.removeAttribute('aria-current');
+    });
+    if(frame)frame.title=t.title;
+    const details=[];
+    if(shown)details.push(t.time+' · '+formatted(shown.generated_at));
+    if(waiting)details.push(t.newer);
+    else if(busy)details.push(t.load);
+    else if(failed)details.push(shown?t.old:t.fail);
+    $('classroom-clock').textContent=details.join('　');
+    $('classroom-retry').textContent=waiting?t.apply:t.reload;
+    $('classroom-retry').disabled=Boolean(busy);
+    $('classroom-status').classList.toggle('problem',failed||Boolean(waiting));
+  }
+  function tell(full=false){
+    if(!frame||!ready||!shown||!privateKey)return;
+    const msg={type:full?'cygnus-classroom-data':'cygnus-classroom-navigate',section:screen,lang:language};
+    if(full)msg.payload={state:shown.state,bars:shown.bars,quotes:shown.quotes};
+    frame.contentWindow.postMessage(msg,location.origin);
+  }
+  function mountFrame(){
+    if(!shown||screen==='macro'||!privateKey||frame)return;
+    ready=false;
+    frame=document.createElement('iframe');
+    frame.title=copy[language].title;
+    frame.referrerPolicy='no-referrer';
+    frame.setAttribute('allow','clipboard-write');
+    frame.src='./classroom.html?v=ffc2461aa5b6088a';
+    slot.replaceChildren(frame);
+  }
+  async function verified(response,key,id){
+    const packet=await readJSON(response, 4*1024*1024+512);
+    if(!packet||packet.schema!==DOMAIN||Object.keys(packet).sort().join('|')!=='payload|schema|signature')throw Error('Classroom packet');
+    const data=bytes(packet.payload,undefined,3*1024*1024), signature=bytes(packet.signature,64);
+    const prefix=enc.encode(DOMAIN+'\0'), signed=new Uint8Array(prefix.length+data.length);
+    signed.set(prefix);signed.set(data,prefix.length);
+    const producer=await crypto.subtle.importKey('spki',bytes(SPKI),{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+    if(!await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},producer,signature,signed))throw Error('Classroom signature');
+    const payload=await openSealed(JSON.parse(dec.decode(data)),key,id);
+    if(!payload||payload.schema!=='cygnus.classroom.v1'||Object.keys(payload).sort().join('|')!=='bars|generated_at|quotes|schema|state'
+      || payload.state?.now!==payload.generated_at||!Array.isArray(payload.state?.sources?.records)
+      || !['IWM','SPY','QQQ'].every(s=>Array.isArray(payload.bars?.[s]))||!Array.isArray(payload.quotes))throw Error('Classroom payload');
+    const at=utc(payload.generated_at);
+    if(at < Date.parse('2026-12-30T20:39:00Z') || (payload.state.quotes_at&&utc(payload.state.quotes_at)>at+1000))throw Error('Classroom clock');
+    payload.identity=hex(new Uint8Array(await crypto.subtle.digest('SHA-256',data)));
+    return payload;
+  }
+  function replace(payload){
+    shown=payload;waiting=null;failed=false;
+    mountFrame();tell(true);
+  }
+  async function refresh(manual=false){
+    if(!privateKey||busy||(screen==='macro'&&!manual))return;
+    if(!manual&&Date.now()-lastCheck<60000)return;
+    const epoch=generation,controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),16000);
+    busy=controller;lastCheck=Date.now();paint();
+    try{
+      const url=new URL(URL_PATH,location.href);
+      url.searchParams.set('v',String(Math.floor(lastCheck/60000)));
+      const response=await fetch(url.href,{credentials:'omit',cache:'no-store',redirect:'error',
+          referrerPolicy:'no-referrer',signal:controller.signal});
+      if(epoch!==generation||busy!==controller)return;
+      if(response.url!==url.href)throw Error('Classroom URL');
+      const result=await verified(response,privateKey,recipientId);
+      if(epoch!==generation||busy!==controller||!privateKey)return;
+      const previous=waiting||shown;
+      if(previous){
+        const delta=utc(result.generated_at)-utc(previous.generated_at);
+        if(delta<0||(delta===0&&result.identity!==previous.identity))throw Error('Classroom rollback');
+        if(result.identity===previous.identity){failed=false;return;}
+        if(previous.state.asof&&(!result.state.asof||result.state.asof<previous.state.asof))throw Error('Market date rollback');
+      }
+      if(shown&&frame)waiting=result;
+      else replace(result);
+      failed=false;
+    }catch(_){
+      if(epoch===generation&&busy===controller)failed=true;
+    }finally{
+      clearTimeout(timeout);
+      if(epoch===generation&&busy===controller){busy=null;paint();}
+    }
+  }
+  function select(key){
+    if(!privateKey||!views.includes(key))return;
+    screen=key;
+    $('frame-slot').hidden=key!=='macro';pane.hidden=key==='macro';
+    if(key!=='macro'){
+      mountFrame();tell();
+      if(!shown||$('automatic').checked)refresh();
+    }
+    paint();
+  }
+  function go(key){
+    if(!views.includes(key)||!privateKey)return;
+    if(location.hash!=='#'+key)history.replaceState(null,'','#'+key);
+    select(key);
+  }
+  function retry(){
+    if(waiting){replace(waiting);paint();}
+    else refresh(true);
+  }
+  for(const b of buttons)b.addEventListener('click',()=>go(b.dataset.view));
+  $('classroom-retry').addEventListener('click',retry);
+  window.addEventListener('hashchange',()=>select(selected()));
+  window.addEventListener('message',e=>{
+    if(!privateKey||!frame||e.source!==frame.contentWindow||e.origin!==location.origin)return;
+    const msg=e.data;
+    if(!msg||typeof msg!=='object')return;
+    if(msg.type==='cygnus-classroom-ready'){
+      ready=true;tell(true);return;
+    }
+    if(screen==='macro'||!ready)return;
+    if(msg.type==='cygnus-classroom-select')go(msg.section);
+    if(msg.type==='cygnus-classroom-refresh')refresh(true);
+    if(msg.type==='cygnus-classroom-ask'){
+      $('online-research').open=true;
+      if(!$('research-symbols').value.trim())$('research-symbols').value='IWM';
+      $('research-question').focus();
+      $('online-research').scrollIntoView({block:'start'});
+    }
+  });
+  function clear(){
+    if(busy)busy.abort();
+    busy=null;ready=false;frame=null;shown=waiting=null;lastCheck=0;failed=false;
+    slot.replaceChildren();pane.hidden=true;$('frame-slot').hidden=false;
+    screen='macro';paint();
+  }
+  return {open:()=>select(selected()),clear,refresh,language:()=>{paint();tell();}};
+})();
+
   $('unlock-form').addEventListener('submit', async event => {
     event.preventDefault(); if ($('unlock').disabled || !$('password').value) return;
     const attempt = ++generation;
@@ -326,7 +488,7 @@
       if (attempt !== generation) return;
       privateKey = key; recipientId = r.recipient_id; display(fallback,'fallback');
       window.CygnusResearch?.unlock(key,recipientId,language);
-      $('gate').hidden = true; $('footer').hidden = true; $('viewer').hidden = false;
+      $('gate').hidden = true; $('footer').hidden = true; $('viewer').hidden = false; classroom.open();
       $('refresh').disabled = false; $('publication-summary').focus(); schedule(); freshnessTimer = setInterval(status,30000); pull();
     } catch (_) {
       if (attempt === generation) { unlockError = true; $('error').textContent = COPY[language].error; $('password').setAttribute('aria-invalid','true'); $('password').focus(); }
@@ -335,7 +497,7 @@
       if (attempt === generation) { $('password').value = ''; $('unlock').disabled = false; setLanguage(language); }
     }
   });
-  $('refresh').addEventListener('click',pull); $('automatic').addEventListener('change',schedule); $('lock').addEventListener('click',lock);
+  $('refresh').addEventListener('click',()=>{pull();classroom.refresh(true);}); $('automatic').addEventListener('change',schedule); $('lock').addEventListener('click',lock);
   for (const button of document.querySelectorAll('[data-language]')) button.addEventListener('click',() => setLanguage(button.dataset.language));
   window.addEventListener('pagehide',lock);
   const requestedLanguage = new URL(location.href).searchParams.get('lang');
