@@ -1,8 +1,10 @@
 // Synchronous offline counterpart of cygnus.yeyu_engine.backtest.
 // Only the supplied ETF history enters the calculation. No quotes or execution.
-function offlineBacktest(bars, {lookback = 10, hold = 5, cost_bps = 10} = {}) {
+function offlineBacktest(bars, {lookback = 10, hold = 5, cost_bps = 10} = {}, target = "IWM") {
   const version = "cygnus.yeyu.relative-weakness.v1";
   const symbols = ["IWM", "SPY", "QQQ"];
+  if (!symbols.includes(target)) throw Error("回测标的无效");
+  const targetIndex = symbols.indexOf(target), peers = symbols.filter(s => s !== target);
   const blank = () => ({
     start: null, end: null, days: 0, trades: 0, win_pct: null, return_pct: null,
     max_drawdown_pct: null, benchmark_pct: null, avg_trade_pct: null, qualified: false
@@ -26,6 +28,12 @@ function offlineBacktest(bars, {lookback = 10, hold = 5, cost_bps = 10} = {}) {
     ]
   };
 
+  // Keep the signed snapshot’s default rule and its identifiers intact.
+  if (target !== "IWM") {
+    out.version = version + ".explore." + target;
+    out.notes[0] = target + " 独立试算。下跌且同时跑输 " + peers.join(" 和 ") + " 时，下一交易日开盘模拟做空该标的。";
+    out.notes[4] = out.notes[4].replace("IWM", target);
+  }
   // Match the Python report's SHA-256 data identifiers even for file:// readers
   // without WebCrypto. Both payloads below are bounded canonical ASCII JSON.
   function digest(text) {
@@ -94,7 +102,7 @@ function offlineBacktest(bars, {lookback = 10, hold = 5, cost_bps = 10} = {}) {
     check(hold, 1, 63, "持有期", true);
     check(cost_bps, 0, 500, "单边基点");
     out.params = {lookback, hold, cost_bps};
-    out.rule_id = digest(`["${version}",{"cost_bps":${decimal(cost_bps)},"hold":${hold},"lookback":${lookback}}]`);
+    out.rule_id = digest(`["${out.version}",{"cost_bps":${decimal(cost_bps)},"hold":${hold},"lookback":${lookback}}]`);
     if (!object(bars)) throw new Error("日线须按 IWM、SPY、QQQ 分组");
     for (const symbol of symbols) {
       const rows = symbol in bars ? bars[symbol] : [];
@@ -152,18 +160,21 @@ function offlineBacktest(bars, {lookback = 10, hold = 5, cost_bps = 10} = {}) {
   out.end = dates[n - 1];
   out.days = n;
   const changes = i => symbols.map(k => prices[k][i][1] / prices[k][i - lookback][1] - 1);
-  const triggered = ([iwm, spy, qqq]) => iwm < Math.min(0, spy, qqq);
+  const triggered = rates => rates[targetIndex] < Math.min(0, rates[(targetIndex+1)%3], rates[(targetIndex+2)%3]);
   if (n >= first) {
     const rates = changes(n - 1), active = triggered(rates);
     out.signal = {date: out.end, active, iwm_pct: pct(rates[0]), spy_pct: pct(rates[1]),
                   qqq_pct: pct(rates[2]), reason: active ? "IWM 下跌且同时跑输 SPY 和 QQQ"
                                                       : "IWM 未同时满足下跌并跑输 SPY、QQQ 的条件"};
   }
+  if (target !== "IWM" && out.signal.date) {
+    out.signal.reason = target + (out.signal.active ? " 下跌且同时跑输 " : " 未同时满足下跌并跑输 ") + peers.join("、");
+  }
   if (Math.min(split - first, n - split) < hold) {
     out.reason = "预热和时间切分后，训练或检验区间不足一个完整持有期";
     return out;
   }
-  const fee = cost_bps / 10000, underlying = prices.IWM;
+  const fee = cost_bps / 10000, underlying = prices[target];
   const short = (open, close, exit) => (open - close - fee * (open + (exit ? close : 0))) / open;
   function drawdown(marks, prior = 0) {
     let peak = 1 + prior, worst = 0;
@@ -584,6 +595,177 @@ function offlineBacktest(bars, {lookback = 10, hold = 5, cost_bps = 10} = {}) {
     }
     if(!holder.childElementCount) holder.append(el('p','还没有记录。','muted'));
   }
+  // Selection is the only classroom state retained between unlocks.
+  const funds=['IWM','SPY','QQQ'];
+  const common=[...funds,'DIA','NVDA','MU','AVGO','AMD','TSLA','GLD','TLT'];
+  const defaultsByTab={today:funds,library:[],backtest:funds,options:['IWM']};
+  const filterName={today:'信号标的',library:'课堂标的',backtest:'回测标的',options:'演算标的'};
+  const preferenceKey=k=>'cygnus.classroom.symbols.v1.'+k;
+  const ticker=s=>typeof s==='string'&&/^[A-Z][A-Z0-9.\-]{0,14}$/.test(s);
+  const cleanSymbols=a=>[...new Set(a.filter(ticker))];
+  const filters={}, unsaved=new Set();
+  let catalog=[], expanded=false, recordIndex=new WeakMap();
+  const snapshotTests=new Map();
+  function snapshotTest(symbol){
+    if(!snapshotTests.has(symbol)){
+      snapshotTests.set(symbol,symbol==='IWM'?state.report:offlineBacktest(bars,state.report?.params||{},symbol));
+    }
+    return snapshotTests.get(symbol);
+  }
+  for(const [key,initial] of Object.entries(defaultsByTab)){
+    filters[key]=[...initial];
+    try{
+      const raw=localStorage.getItem(preferenceKey(key));
+      if(raw===null||raw.length>20000)continue;
+      let data;
+      try{data=JSON.parse(raw);}catch{continue;}
+      if(!Array.isArray(data)||!data.every(ticker)||data.length>(key==='options'?40:1000))continue;
+      if((key==='today'||key==='backtest')&&data.some(s=>!funds.includes(s)))continue;
+      filters[key]=cleanSymbols(data);
+    }catch{unsaved.add(key);}
+  }
+  function recordSymbols(r) {
+    if(!r||typeof r!=='object')return [];
+    if(!recordIndex.has(r)){
+      const pieces=[r.symbol,...list(r.symbols)].filter(v=>typeof v==='string')
+        .flatMap(v=>v.toUpperCase().split(/[\s,，;；、/|]+/)).map(v=>v.replace(/^\$/,''));
+      recordIndex.set(r,cleanSymbols(pieces));
+    }
+    return recordIndex.get(r);
+  }
+  function rebuildCatalog(){
+    recordIndex=new WeakMap();
+    catalog=cleanSymbols(state.sources.records.flatMap(recordSymbols)).sort();
+  }
+  const inLibrary=r=>!filters.library.length||recordSymbols(r).some(t=>filters.library.includes(t));
+  function choicesFor(key){
+    if(key==='library')return cleanSymbols([...common,...catalog,...filters.library]);
+    if(key==='options')return cleanSymbols([...common,...filters.options]);
+    return funds;
+  }
+  function renderPanel(reset=false){
+    $('symbolPanel').hidden=section==='ticket';
+    if(section==='ticket')return;
+    if(reset){expanded=false;$('symbolInput').value='';status('symbolNotice');}
+    const picked=filters[section], libraryTab=section==='library', manual=section==='options';
+    const all=choicesFor(section), query=$('symbolInput').value.trim().toUpperCase();
+    const matches=all.filter(s=>s.includes(query));
+    const visible=expanded||query?matches:matches.filter((s,i)=>i<11||picked.includes(s));
+    fill('panelLabel',filterName[section]);
+    fill('selectionCount',libraryTab&&!picked.length?'全部资料':'已选 '+picked.length+' 项');
+    const selectables=query?matches:all;
+    fill('pickAll',query?'选择匹配项':'全选');
+    $('pickAll').disabled=selectables.length>1000||selectables.every(s=>picked.includes(s));
+    $('pickNone').disabled=!picked.length;
+    $('pickDefault').hidden=libraryTab;
+    $('symbolTools').hidden=!(manual||libraryTab);
+    $('symbolMore').hidden=!!query||(!expanded&&visible.length===all.length);
+    $('symbolMore').setAttribute('aria-expanded',String(expanded));
+    fill('symbolMore',expanded?'收起':'全部代码 ('+all.length+')');
+    const chips=visible.map(s=>{
+      const b=el('button',s,'quiet');b.type='button';b.dataset.ticker=s;
+      b.setAttribute('aria-pressed',String(picked.includes(s)));
+      b.onclick=()=>{
+        choose(picked.includes(s)?picked.filter(t=>t!==s):[...picked,s]);
+        const button=[...$('symbolList').children].find(v=>v.dataset.ticker===s);
+        (button||$('symbolInput')).focus({preventScroll:true});
+      };
+      return b;
+    });
+    $('symbolList').replaceChildren(...chips);
+    if(!visible.length)$('symbolList').append(el('span','未找到代码，可直接添加。','muted'));
+    const hint=libraryTab?'命中任一已选代码即显示。清空可查看全部资料，含未标注代码的记录。':
+      manual?'仅 IWM 有快照入口。其他标的可手填价差，按标准每张 100 股演算。':
+      section==='today'?'仅筛选展示。默认策略仍跟踪 IWM。':'仅比较快照中的三只 ETF。试算不会修改默认策略。';
+    fill('symbolHelp',hint+' '+(unsaved.has(section)?'浏览器无法保存，本页临时有效。':'本浏览器记住本页选择。'));
+  }
+  function choose(next){
+    const codes=cleanSymbols(next);
+    if(codes.length>(section==='options'?40:1000)){
+      status('symbolNotice','已超过本页可显示的标的数量，请缩小选择范围。',true);return;
+    }
+    filters[section]=codes;
+    try{localStorage.setItem(preferenceKey(section),JSON.stringify(codes));unsaved.delete(section);}
+    catch{unsaved.add(section);}
+    status('symbolNotice');
+    renderPanel();
+    if(section==='library'){selected=null;status('reviewStatus');inbox();}
+    if(section==='today')overview();
+    if(section==='backtest'){testSeq++;runComparisons();}
+    if(section==='options')renderOptions();
+  }
+  $('pickNone').onclick=()=>{$('symbolInput').value='';choose([]);};
+  $('pickAll').onclick=()=>{
+    const query=$('symbolInput').value.trim().toUpperCase();
+    $('symbolInput').value='';
+    choose([...filters[section],...choicesFor(section).filter(s=>s.includes(query))]);
+  };
+  $('pickDefault').onclick=()=>{$('symbolInput').value='';choose(defaultsByTab[section]);};
+  $('symbolInput').oninput=()=>{status('symbolNotice');renderPanel();};
+  $('symbolMore').onclick=()=>{expanded=!expanded;renderPanel();};
+  $('symbolAdd').onclick=()=>{
+    const input=$('symbolInput');
+    const add=input.value.toUpperCase().split(/[\s,，;；、]+/).filter(Boolean);
+    if(!add.length||!add.every(ticker)){
+      status('symbolNotice','请输入股票代码，多个代码可用逗号分隔。',true);input.focus();return;
+    }
+    input.value='';choose([...filters[section],...add]);input.focus();
+  };
+  $('symbolInput').onkeydown=e=>{
+    if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('symbolAdd').click();}
+  };
+
+  // These independent forms never read a quote, populate a ticket, or send data.
+  function manualCase(symbol) {
+    const block=el('article',null,'box manualCase'), form=el('form',null,'fields');
+    block.dataset.case=symbol;
+    const heading=el('div',null,'row apart');
+    heading.append(el('h3',symbol+' 到期盈亏'),el('span','手填假设 · 无行情','tag'));
+    const kind=el('select');kind.name='kind';
+    kind.append(new Option('买入看跌价差','PDS'),new Option('卖出看涨价差','CCS'));
+    const label=el('label','价差类型');label.append(kind);form.append(label);
+    const premium=el('span','净支出 / 股');
+    for(const [name,caption,value] of [['low','低行权价'],['high','高行权价'],['premium',premium],['quantity','组合数',1],['fees','总费用（美元）',0]]){
+      const field=el('input'), label=el('label');
+      field.type='number';field.step=name==='quantity'?'1':'0.01';
+      field.min=name==='quantity'?'1':name==='fees'?'0':'0.01';
+      field.name=name;field.required=true;field.autocomplete='off';
+      if(value!==undefined)field.value=value;
+      label.append(caption,field);form.append(label);
+    }
+    const run=el('button','计算 '+symbol);run.type='submit';form.append(run);
+    const output=el('div',null,'manualResult');output.setAttribute('role','status');
+    form.oninput=()=>{output.replaceChildren();};
+    kind.onchange=()=>{
+      premium.textContent=kind.value==='PDS'?'净支出 / 股':'净收入 / 股';
+      form.elements.premium.value='';output.replaceChildren();
+    };
+    form.onsubmit=e=>{
+      e.preventDefault();
+      try{
+        const p=offlinePayoff(Object.fromEntries(new FormData(form)));
+        output.classList.remove('error');
+        output.textContent=symbol+'　最大盈利 '+money(p.max_profit)+'　最大亏损 '+money(p.max_loss)+'　到期平衡价 '+money(p.breakeven);
+      }catch(err){output.classList.add('error');output.textContent=err.message;}
+    };
+    block.append(heading,form,output);return block;
+  }
+  function renderOptions(reset=false){
+    const picked=filters.options, iwm=picked.includes('IWM'), host=$('manualCases');
+    const existing=new Map([...host.children].map(n=>[n.dataset.case,n]));
+    host.replaceChildren(...picked.filter(s=>s!=='IWM').map(s=>
+      (!reset&&existing.get(s))||manualCase(s)));
+    if(!picked.length)host.append(el('p','选择一个或多个标的开始演算。','muted'));
+    $('iwmOptions').hidden=$('quoteTime').hidden=!iwm;
+    $('draft').disabled=!iwm||!currentPayoff;
+    if(!iwm){
+      $('draftOutput').hidden=true;$('ticket').textContent='';$('aiText').textContent='';
+      status('draftStatus');
+    }
+    updateTicket();
+    if(iwm&&section==='options')graphOption();
+  }
+
   function overview() {
     const {report={},macro={},recommendation:rec={}}=state;
     fill('clock','快照生成于 '+stamp(state.now));
@@ -596,7 +778,10 @@ function offlineBacktest(bars, {lookback = 10, hold = 5, cost_bps = 10} = {}) {
     table('macroRows',['指标','观察期','数值','来源','读取时间','状态'],context.map(r=>
       [r.label,r.when,r.status==='已撤回'?'—':r.value,r.source,stamp(r.captured_at),r.status]));
     const signal=report.signal||{};
-    const assets=['IWM','SPY','QQQ'].map(s=>[s,signal[s.toLowerCase()+'_pct']]);
+    const picked=filters.today;
+    $('defaultLead').hidden=!picked.includes('IWM');
+    $('historyBox').hidden=$('defaultLead').hidden||!list(state.history).length;
+    const assets=picked.map(s=>[s,signal[s.toLowerCase()+'_pct']]);
     fill('window',report.params?.lookback ? '近 '+report.params.lookback+' 个交易日' : '等待日线');
     const scale=Math.max(0.001,...assets.map(t=>Math.abs(t[1]||0)));
     $('assets').replaceChildren(...assets.map(([symbol,val])=>{
@@ -609,6 +794,13 @@ function offlineBacktest(bars, {lookback = 10, hold = 5, cost_bps = 10} = {}) {
       row.append(el('strong',symbol),axis,el('output',pct(val),valid(val)?(val>=0?'up':'down'):''));
       return row;
     }));
+    if(!picked.length)$('assets').append(el('p','选择标的查看相对强弱。','muted'));
+    const checks=picked.map(symbol=>{
+      const check=snapshotTest(symbol).signal||{};
+      const label=check.date&&check.date===signal.date?(check.active?'符合':'未触发'):'数据不足';
+      return symbol+' '+label;
+    });
+    fill('comparisonSignal',checks.length?'相对弱势试算　'+checks.join('　'):'');
     fill('marketDate',(state.source||'历史快照')+' · 日线截至 '+stamp(signal.date||state.asof)+' · '+(report.days??state.bars_count??'—')+' 个交易日');
     history('history',state.history,'title');
     history('drafts',state.drafts,'summary');
@@ -627,7 +819,7 @@ function offlineBacktest(bars, {lookback = 10, hold = 5, cost_bps = 10} = {}) {
     const summary=$('sourceSummary');
     summary.replaceChildren();
     for(const [key,caption] of Object.entries(sources)){
-      const total=list(src.records).filter(row=>row.source===key).length;
+      const total=list(src.records).filter(row=>row.source===key&&inLibrary(row)).length;
       const b=el('button',caption+'　'+total,'quiet');
       b.onclick=()=>{
         $('sourceType').value=key;
@@ -643,17 +835,16 @@ function offlineBacktest(bars, {lookback = 10, hold = 5, cost_bps = 10} = {}) {
   function library() {
     const query=$('search').value.trim().toLowerCase(), source=$('sourceType').value, review=$('reviewType').value;
     const records=list(state.sources?.records).filter(r=>
-      (!source||r.source===source)&&(!review||r.status===review)&&
+      inLibrary(r)&&(!source||r.source===source)&&(!review||r.status===review)&&
       (!query||[r.title,r.symbol,...list(r.symbols),r.body,r.date,r.at].join(' ').toLowerCase().includes(query))
     );
     const area=$('records'),reader=$('reader');
-    const r=records.find(x=>x.id===selected)||records.find(x=>x.symbol==='IWM'&&x.source==='class')||
-      records.find(x=>x.symbol==='IWM')||records[0];
+    const r=records.find(x=>x.id===selected)||records[0];
     selected=r?.id;
     fill('sourceCount',records.length+' 条匹配');
     reader.replaceChildren();area.replaceChildren();
     if(!r){
-      reader.append(el('p','没有匹配资料，请更换筛选条件或检查下方目录。','muted'));return;
+      reader.append(el('p','当前快照中没有匹配资料。可清空标的或调整其他条件。','muted'));return;
     }
     const showRecord=row=>{
       selected=row.id;
@@ -661,7 +852,7 @@ function offlineBacktest(bars, {lookback = 10, hold = 5, cost_bps = 10} = {}) {
       reader.replaceChildren();
       const tags=el('div',null,'row');
       tags.append(el('span',sources[row.source]||row.source,'tag'),el('span',statuses[row.status]||'待复核','tag '+(row.status==='reviewed'?'good':'warn')));
-      const head=[row.date,row.at?'片段 '+row.at:null,row.symbol].filter(Boolean).join(' · ');
+      const head=[row.date,row.at?'片段 '+row.at:null,recordSymbols(row).join(' / ')].filter(Boolean).join(' · ');
       const controls=el('div',null,'row');
       for(const [choice,label] of [['reviewed','记录已复核'],['rejected','排除线索'],['unreviewed','退回待复核']]){
         if(row.status===choice)continue;
@@ -711,11 +902,51 @@ function offlineBacktest(bars, {lookback = 10, hold = 5, cost_bps = 10} = {}) {
     if(current)area.scrollTop=Math.max(0,current.getBoundingClientRect().top-area.getBoundingClientRect().top+area.scrollTop-45);
   }
   ['search','sourceType','reviewType'].forEach(id=>{$(id).addEventListener('input',()=>{selected=null;status('reviewStatus');library();});});
-  function backtest(report) {
+  let focusTarget=null, dirtyParams=false;
+  function runComparisons(snapshot) {
+    const picks=filters.backtest, form=$('runForm'), host=$('compare');
+    $('baseCandidates').hidden=!picks.includes('IWM');
+    host.replaceChildren();$('results').hidden=true;
+    $('saveCandidate').disabled=true;status('saveStatus');fill('period','');
+    if(!picks.length||dirtyParams||!form.checkValidity()){
+      currentTest=null;
+      status('testStatus',!picks.length?'选择标的查看回测。':'请核对参数，点击「运行回测」重新比较。');
+      return;
+    }
+    const params=Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,Number(v)]));
+    const tests=new Map(picks.map(t=>[t,snapshot?snapshotTest(t):offlineBacktest(bars,params,t)]));
+    const table=el('table'), header=el('thead'), head=el('tr'), body=el('tbody');
+    for(const title of ['查看明细','回看涨跌','相对弱势','样本外净收益','最大回撤','平仓笔数','样本说明'])
+      head.append(el('th',title));
+    header.append(head);table.append(header,body);host.append(table);
+    const controls=new Map();
+    function openDetail(t) {
+      for(const [symbol,b] of controls)b.setAttribute('aria-pressed',String(symbol===t));
+      status('saveStatus');backtest(tests.get(t),t);
+    }
+    for(const [symbol,report] of tests){
+      const row=el('tr'),cell=el('td'), btn=el('button',symbol,'quiet');
+      btn.type='button';btn.onclick=()=>openDetail(symbol);controls.set(symbol,btn);
+      cell.append(btn);row.append(cell);
+      const signal=report.signal||{}, test=report.status==='ok'?report.test:null;
+      const note=!test?report.reason:(test.days<60||test.trades<10?'样本不足':'已完成分段检验');
+      const observation=signal.date?(signal.active?'符合':'不符合'):'—';
+      for(const v of [pct(signal[symbol.toLowerCase()+'_pct']),observation,pct(test?.return_pct),
+        pct(test?.max_drawdown_pct),test?.trades??'—',note])row.append(el('td',v));
+      body.append(row);
+    }
+    openDetail(tests.has(focusTarget)?focusTarget:picks[0]);
+  }
+
+  function backtest(report, target) {
+    focusTarget=target;
+    fill('detailTitle',target+' 样本外表现'+(target==='IWM'?'':' · 独立试算'));
+    fill('benchName','持续做空 '+target);
+    $('saveCandidate').hidden=target!=='IWM';
     currentTest=report;
     delete $('equity').dataset.index;
     const validReport=report?.status==='ok';
-    $('saveCandidate').disabled=!validReport || !ready;
+    $('saveCandidate').disabled=!validReport || !ready || target!=='IWM';
     $('results').hidden=!validReport;
     fill('period',report?.start?report.start+' — '+report.end+' · '+report.days+' 日':'');
     if(!validReport){status('testStatus',report?.reason||'暂缺完整历史数据。',true);return;}
@@ -737,20 +968,15 @@ function offlineBacktest(bars, {lookback = 10, hold = 5, cost_bps = 10} = {}) {
     $('notes').replaceChildren(...list(report.notes).map(t=>el('li',t)));
   }
   $('runForm').oninput=()=>{
-    testSeq++;$('results').hidden=true;$('saveCandidate').disabled=true;
+    dirtyParams=true; $('compare').replaceChildren(); testSeq++;$('results').hidden=true;$('saveCandidate').disabled=true;
     status('testStatus','参数已修改，请运行回测后再加入对比。');status('saveStatus');
   };
-  $('runForm').onsubmit=async e=>{
-    e.preventDefault();const n=++testSeq;
-    $('saveCandidate').disabled=true;status('saveStatus');
-    status('testStatus','正在回测…');$('results').hidden=true;
-    try{
-      const res=await api('backtest?'+new URLSearchParams(new FormData(e.target)));
-      if(n===testSeq)backtest(res);
-    }catch(err){if(n===testSeq)status('testStatus',err.message,true);}
+  $('runForm').onsubmit=e=>{
+    e.preventDefault();testSeq++;dirtyParams=false;status('saveStatus');
+    runComparisons();
   };
   $('saveCandidate').onclick=async()=>{
-    if(currentTest?.status!=='ok'||!$('runForm').reportValidity())return;
+    if(focusTarget!=='IWM'||currentTest?.status!=='ok'||!$('runForm').reportValidity())return;
     const version=testSeq;
     const {lookback,hold,cost_bps}=currentTest.params;
     $('saveCandidate').disabled=true;
@@ -829,7 +1055,7 @@ function offlineBacktest(bars, {lookback = 10, hold = 5, cost_bps = 10} = {}) {
       status('calcStatus',expiry+' · '+p.quantity+' 组 · '+(p.net_cash<0?'建仓净支出 ':'建仓净收入 ')+money(Math.abs(p.net_cash)));
       metrics('risk',[['最大盈利',money(p.max_profit),'up'],['最大亏损',money(p.max_loss),'down'],['盈亏平衡价',money(p.breakeven)]]);
       graphOption();
-      $('draft').disabled=!ready;
+      $('draft').disabled=!ready||!filters.options.includes('IWM');
       const data=await api('replay?'+new URLSearchParams(args)).catch(err=>({reason:'暂无法回放。'+err.message}));
       if(n===calcSeq)replay(data);
     }catch(err){if(n===calcSeq)status('calcStatus',err.message,true);}
@@ -860,7 +1086,7 @@ function offlineBacktest(bars, {lookback = 10, hold = 5, cost_bps = 10} = {}) {
   document.querySelectorAll('[data-kind]').forEach(b=>{b.onclick=()=>preset(b.dataset.kind);});
   $('useMid').onclick=()=>{field('premium').value=spread()??'';calculate();};
   $('draft').onclick=async()=>{
-    if(!currentPayoff || !calc.reportValidity())return;
+    if(!filters.options.includes('IWM') || !currentPayoff || !calc.reportValidity())return;
     const n=calcSeq;
     $('draft').disabled=true;
     status('draftStatus','正在生成复核材料…');
@@ -897,7 +1123,7 @@ function offlineBacktest(bars, {lookback = 10, hold = 5, cost_bps = 10} = {}) {
         form.elements.namedItem('lookback').value=v.lookback;
         form.elements.namedItem('hold').value=v.hold;
         if(valid(v.cost_bps??state.report?.params?.cost_bps))form.elements.namedItem('cost_bps').value=v.cost_bps??state.report.params.cost_bps;
-        form.requestSubmit();
+        focusTarget='IWM';form.requestSubmit();
       };
       return b;
     }));
@@ -942,6 +1168,12 @@ function offlineBacktest(bars, {lookback = 10, hold = 5, cost_bps = 10} = {}) {
   function updateTicket(){
     const p=currentPayoff;
     const a=readArgs();
+    if(!filters.options.includes('IWM')){
+      fill('ticketTitle','当前未选择 IWM');
+      fill('ticketQuote','仅 IWM 快照支持委托复核。其他标的仅供手动演算。');
+      $('ticketRisk').replaceChildren();
+      return;
+    }
     if(!p){
       fill('ticketTitle','请先完成期权演算');
       fill('ticketQuote','参数尚未核对。请在「期权演算」中填写价格并计算。');
@@ -973,6 +1205,7 @@ function offlineBacktest(bars, {lookback = 10, hold = 5, cost_bps = 10} = {}) {
   function navigate(next,source=false) {
     if(!ready||!Object.hasOwn(sections,next))return;
     section=next;
+    renderPanel(true);
     for(const [key,id] of Object.entries(sections))$(id).hidden=key!==section;
     if(section==='ticket')updateTicket();
     if(section==='backtest'&&currentTest?.status==='ok')graphTest();
@@ -993,6 +1226,7 @@ function offlineBacktest(bars, {lookback = 10, hold = 5, cost_bps = 10} = {}) {
     }
     const previous=ready;
     bars=payload.bars;
+    snapshotTests.clear();
     quotes=payload.quotes;
     state={...next,now:when,variants:list(next.variants),drafts:[]};
     if(!state.report?.signal||!Array.isArray(state.report?.curve)){
@@ -1007,11 +1241,12 @@ function offlineBacktest(bars, {lookback = 10, hold = 5, cost_bps = 10} = {}) {
     status('saveStatus');
     status('mainStatus',previous?'快照已更新。此前草稿与临时标记已清除，请重新核对净价。':'');
     overview();
-    $('historyBox').hidden=!list(state.history).length;
+    rebuildCatalog();
     inbox();
     experiments();
     testSeq++;
-    backtest(state.report);
+    dirtyParams=false;runComparisons(state.report);
+    renderOptions(true);
     fill('quoteTime','IWM '+money(state.spot)+' · '+stamp(state.quotes_at)+' · 历史快照，须重新询价');
     const action=Object.hasOwn(sections,requested)?requested:section;
     if(previous){
@@ -1028,7 +1263,11 @@ function offlineBacktest(bars, {lookback = 10, hold = 5, cost_bps = 10} = {}) {
   for(const button of document.querySelectorAll('[data-go]')){
     button.onclick=()=>navigate(button.dataset.go,true);
   }
-  $('askJump').onclick=()=>send('ask',{symbol:'IWM'});
+  $('askJump').onclick=()=>{
+    const symbols=section==='ticket'?filters.options.filter(s=>s==='IWM'):filters[section];
+    const record=section==='library'&&state.sources.records.find(r=>r.id===selected);
+    send('ask',{symbols:symbols.length?symbols:record?recordSymbols(record):[]});
+  };
   $('refresh').onclick=()=>{
     send('refresh');
     status('mainStatus','已请求刷新，请核对快照时间。');

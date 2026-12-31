@@ -361,7 +361,7 @@ const classroom = (() => {
     frame.title=copy[language].title;
     frame.referrerPolicy='no-referrer';
     frame.setAttribute('allow','clipboard-write');
-    frame.src='./classroom.html?v=ffc2461aa5b6088a';
+    frame.src='./classroom.html?v=31adc536ccf462e4';
     slot.replaceChildren(frame);
   }
   async function verified(response,key,id){
@@ -451,7 +451,7 @@ const classroom = (() => {
     if(msg.type==='cygnus-classroom-refresh')refresh(true);
     if(msg.type==='cygnus-classroom-ask'){
       $('online-research').open=true;
-      if(!$('research-symbols').value.trim())$('research-symbols').value='IWM';
+      window.CygnusResearch?.suggestSymbols?.(Array.isArray(msg.symbols)?msg.symbols:[]);
       $('research-question').focus();
       $('online-research').scrollIntoView({block:'start'});
     }

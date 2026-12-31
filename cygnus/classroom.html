@@ -5,18 +5,35 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
 <title>Cygnus · 夜雨研究</title>
-<link rel="stylesheet" href="./classroom.css?v=1f986dcfc0fd0bd9">
-<script defer src="./classroom-ui.js?v=1cec67d95a0fc3a9"></script>
+<link rel="stylesheet" href="./classroom.css?v=65b1d786b0bef808">
+<script defer src="./classroom-ui.js?v=d4cc0d074e518a00"></script>
 </head>
 <body>
 <div class="wrap" id="waiting" role="status">请从已解锁的 Cygnus 打开研究页。</div>
 <main id="main" class="wrap" hidden>
-<div class="row apart toolbar"><div class="row"><span class="eyebrow">CYGNUS &nbsp;/&nbsp; IWM</span><span class="muted" id="clock"></span></div><div class="row"><button class="quiet" id="askJump">提问 Cygnus ↗</button><button class="quiet" id="refresh">刷新快照</button></div></div>
+<div class="row apart toolbar"><div class="row"><span class="eyebrow">CYGNUS &nbsp;/&nbsp; 研究</span><span class="muted" id="clock"></span></div><div class="row"><button class="quiet" id="askJump">提问 Cygnus ↗</button><button class="quiet" id="refresh">刷新快照</button></div></div>
 <p class="muted" id="translation" hidden></p><p role="status" id="mainStatus"></p>
+<div id="symbolPanel" hidden>
+  <div class="row apart">
+    <div class="row"><strong id="panelLabel">筛选标的</strong><span class="muted" id="selectionCount" aria-live="polite"></span></div>
+    <div class="row symbolActions">
+      <button type="button" id="pickAll" class="quiet">全选</button>
+      <button type="button" id="pickNone" class="quiet">清空</button>
+      <button type="button" id="pickDefault" class="quiet">恢复默认</button>
+    </div>
+  </div>
+  <div id="symbolList" role="group" aria-labelledby="panelLabel"></div>
+  <div class="row" id="symbolTools">
+    <input id="symbolInput" type="search" maxlength="120" placeholder="搜索或添加代码" aria-label="搜索或添加标的代码" autocomplete="off" spellcheck="false" autocapitalize="characters">
+    <button type="button" id="symbolAdd" class="quiet">添加</button>
+    <button type="button" id="symbolMore" class="quiet" aria-expanded="false" aria-controls="symbolList">展开</button>
+  </div>
+  <p class="muted" id="symbolHelp"></p><p role="status" id="symbolNotice"></p>
+</div>
 <section id="today"><div class="heading"><h1>策略建议</h1><span class="tag">基于收盘数据的研究规则</span></div>
     <div class="hero">
-      <article class="lead">
-        <div class="row"><span class="label">研究建议</span><span class="local">研究参考 · 未连接实盘</span></div>
+      <article class="lead" id="defaultLead">
+        <div class="row"><span class="label">IWM 默认规则</span><span class="local">研究参考 · 未连接实盘</span></div>
         <h2 id="forecast">等待读取</h2>
         <p id="brief"></p><ul id="reasons"></ul>
         <div class="row" id="leadNav">
@@ -27,6 +44,7 @@
       <article class="signal">
         <div class="row apart"><h3>相对强弱</h3><span class="muted" id="window"></span></div>
         <div id="assets"></div>
+        <p id="comparisonSignal" class="muted"></p>
         <div class="aside" id="marketDate"></div>
       </article>
     </div>
@@ -36,13 +54,13 @@
       <div class="scroll"><table id="macroRows"></table></div>
       <p class="muted">这些指标用于复盘背景，旧值和已撤回数据不参与规则判断。</p>
     </details>
-    <details class="box" id="historyBox"><summary>历史建议</summary><div id="history" class="history"></div></details>
+    <details class="box" id="historyBox"><summary>IWM 历史建议</summary><div id="history" class="history"></div></details>
   </section>
   <section id="library"><div class="heading"><h2>夜雨课堂与动态</h2><span class="muted">可检索已同步的课堂和频道摘要</span></div>
     <div class="row sourcesQuick" id="sourceSummary" aria-label="按来源打开资料"></div>
     <div class="box sourcebox">
       <div class="tools">
-        <input type="search" id="search" aria-label="搜索标的或课堂内容" placeholder="搜索标的或关键词，如 IWM">
+        <input type="search" id="search" aria-label="搜索标的或课堂内容" placeholder="搜索标的或课堂关键词">
         <select id="sourceType" aria-label="资料来源"><option value="">全部来源</option><option value="class">课堂复盘</option><option value="desk">标的清单</option><option value="discord">Discord</option><option value="video">新增视频</option></select>
         <select id="reviewType" aria-label="复核状态"><option value="">全部状态</option><option value="unreviewed">待复核</option><option value="reviewed">已复核</option><option value="rejected">已排除</option></select>
         <span id="sourceCount" class="muted" role="status"></span>
@@ -56,16 +74,19 @@
     <p class="muted note">复核标记仅供本页整理，刷新或锁定后清除。外部观点不会自动改变研究结论。</p>
   </section>
   <section id="backtest">
-    <div class="heading"><div><p class="eyebrow">IWM &nbsp; / &nbsp; BACKTEST</p><h2>策略回测</h2></div><span class="muted" id="period"></span></div>
+    <div class="heading"><h2>策略回测</h2><span class="muted" id="period"></span></div>
     <article class="box">
-      <div class="row apart"><h3>IWM 相对弱势做空</h3><span class="tag">ETF 日线 · 不含期权收益</span></div>
-      <p class="intro">回看期内 IWM 下跌且跑输 SPY 和 QQQ，下一交易日开盘模拟做空 IWM，持有至规定交易日收盘。无信号时持有现金。</p>
+      <div class="row apart"><h3>相对弱势对比</h3><span class="tag">ETF 日线 · 不含期权收益</span></div>
+      <p class="intro">各标的独立模拟。回看期内下跌且同时跑输另外两只 ETF，下一交易日开盘模拟做空该标的。筛选仅改变展示范围，比较基准保持不变。</p>
+      <div id="compare" class="scroll"></div>
+      <div id="baseCandidates">
       <div class="row apart lineTop">
-        <h3>对比规则</h3>
+        <h3>IWM 候选规则</h3>
         <span class="muted">样本外净收益与完成笔数 · 点选复算</span>
       </div>
       <div id="variants" class="row"></div>
       <div id="forward" class="muted"></div>
+      </div>
       <form id="runForm" class="fields">
         <label>回看交易日<input name="lookback" type="number" min="1" max="252" step="1" value="10" required></label>
         <label>持有交易日<input name="hold" type="number" min="1" max="63" step="1" value="5" required></label>
@@ -75,9 +96,9 @@
       <p role="status" id="testStatus"></p>
       <p role="status" id="saveStatus"></p>
       <div id="results" hidden>
-        <div class="row apart lineTop"><h3>样本外表现</h3><span id="qualified" class="tag"></span></div>
+        <div class="row apart lineTop"><h3 id="detailTitle">样本外表现</h3><span id="qualified" class="tag"></span></div>
         <div id="metrics" class="metrics"></div>
-        <div class="row legend"><span>累计收益率</span><i class="strategy"></i>弱势策略<i class="bench"></i>持续做空 IWM<span>现金基准 0%</span></div>
+        <div class="row legend"><span>累计收益率</span><i class="strategy"></i>弱势策略<i class="bench"></i><span id="benchName"></span><span>现金基准 0%</span></div>
         <div id="equity" class="plot"></div>
         <div class="scroll"><table id="summary"></table></div>
         <details id="walk" hidden>
@@ -91,8 +112,9 @@
     </article>
   </section>
   <section id="options">
-    <div class="heading"><div><p class="eyebrow">IWM &nbsp; / &nbsp; OPTIONS</p><h2>期权演算</h2></div><span id="quoteTime" class="muted"></span></div>
-    <div class="box">
+    <div class="heading"><h2>期权演算</h2><span id="quoteTime" class="muted"></span></div>
+    <div id="manualCases"></div>
+    <div class="box" id="iwmOptions">
       <div class="optiongrid">
         <div>
           <div class="switch" aria-label="选择 IWM 看跌价差">
@@ -148,7 +170,7 @@
       <details><summary>本页临时草稿</summary><div id="drafts" class="history"></div></details>
     </article>
   </section>
-  <footer>时间按美东显示 · 仅在此页面演算，锁定后清除。</footer>
+  <footer>时间按美东显示 · 锁定后清除演算和临时标记。仅标的偏好保存在本浏览器。</footer>
 </main>
 </body>
 </html>

@@ -34,3 +34,18 @@
   #classroom-frame iframe{height:calc(100svh - 202px);min-height:435px}
   #classroom-status{font-size:11px;padding:6px 3%}
 }
+
+.research-tickers{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0 6px;max-height:190px;overflow:auto;padding:4px}
+.research-tickers button{border:1px solid #566b4e;border-radius:20px;padding:6px 11px;min-height:34px;color:#d4e4cd;background:#172019;font-size:13px;font-weight:550}
+.research-tickers button[aria-pressed=true]{color:#172416;background:#c4dfb4;border-color:#c4dfb4}
+.research-tickers button[aria-pressed=true]::before{content:"✓ ";font-weight:700}
+.research-tickers button:last-child{background:transparent;border-color:transparent;text-decoration:underline;text-underline-offset:3px;font-weight:400}
+.research-tickers button:focus-visible{outline-offset:1px}
+#research-ticker-note{font-size:12px}
+#research-ticker-note.warn{color:#fcd5a1}
+@media(pointer:coarse){.research-tickers button{min-height:42px}}
+.research-watch{max-width:760px;margin-top:16px;border-block:1px solid #344336;padding:10px 0}
+.research-watch summary{color:#c4dfb4;font-size:14px;font-weight:600;cursor:pointer}
+.research-watch .watch-add{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+.research-watch .watch-add input{flex:1;padding:8px 12px}
+.research-watch .watch-add button{flex-shrink:0;padding:8px 14px}
