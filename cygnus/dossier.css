@@ -19,6 +19,65 @@
  .cy-finder .cy-chip{font-size:13px;padding:6px 8px;min-height:41px;flex:1 1 auto}
 }
 
+/* A small shared watchlist. These rules are scoped to the shelf, not the quote grid. */
+.cs-shelf{
+  --cs-gold:#ffcf65;--cs-silver:#acbccb;
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;
+  color:#edf3f6;background:#101c26;border:1px solid #2a3c49;border-radius:8px;
+  margin-block:8px;padding:6px 10px;box-sizing:border-box;
+  font:13px/1.35 system-ui,sans-serif;font-variant-numeric:tabular-nums;
+  user-select:none;position:relative;
+}
+.cs-shelf[hidden],.cs-shelf [hidden]{display:none!important}
+.cs-shelf .cs-intro,.cs-shelf .cs-tray,.cs-shelf .cs-card{display:flex;align-items:center;gap:6px;min-width:0}
+.cs-shelf .cs-intro{gap:12px;white-space:nowrap}
+.cs-shelf .cs-label{color:var(--cs-gold);font-weight:660;letter-spacing:.03em}
+.cs-shelf .cs-tray{flex-wrap:wrap;flex:1 1 auto}
+.cs-shelf .cs-tray:empty{display:none}
+.cs-shelf .cs-hint{color:var(--cs-silver);font-size:12px;line-height:1.5}
+.cs-shelf .cs-status{color:#ffde94;text-wrap:balance}
+.cs-shelf .cs-card{background:#1b2a37;border:1px solid #364957;gap:0;border-radius:6px}
+.cs-shelf .cs-card:focus-within,.cs-shelf .cs-card:hover{border-color:#a2b7c1;background:#203646}
+.cs-shelf .cs-grip{cursor:grab;touch-action:none;line-height:32px;padding-inline:5px 3px;color:#829bad;font-size:16px}
+.cs-shelf button:is(.cs-name,.cs-remove,.cs-plus),button.cs-toggle:is([data-cs-toggle],.cs-toggle){
+  padding:3px;min-height:30px;width:auto;min-width:0;border:0;
+  background:transparent;box-shadow:none;color:inherit;border-radius:4px;
+  line-height:1.25;font-size:13px;letter-spacing:normal;white-space:nowrap;cursor:pointer
+}
+.cs-shelf button.cs-name{display:grid;align-items:baseline;grid-template-columns:auto auto;column-gap:9px;row-gap:1px;text-align:left;font-variant-numeric:tabular-nums}
+.cs-shelf .cs-name>b{font-weight:710;letter-spacing:.03em;color:#fff}
+.cs-shelf .cs-name>small{color:#c6d3da;font-size:11px}
+.cs-shelf .cs-name>small.cs-old{color:#ffc370}
+.cs-shelf .cs-name>:nth-child(even){text-align:right}
+.cs-shelf .cs-fall{color:#ff9397}.cs-shelf .cs-rise{color:#56e2ad}
+.cs-shelf button.cs-remove{width:24px;color:var(--cs-silver);font-size:17px}
+.cs-shelf button.cs-plus,button.cs-toggle:is([data-cs-toggle],.cs-toggle){color:#ffcf65;border:1px solid #655835;width:31px;font-size:18px}
+.cs-shelf button.cs-plus:hover,button.cs-toggle:is(:hover,[aria-pressed=true]){color:#ffdc7a;background:#3a3222;border-color:#a18a47}
+.cs-shelf button.cs-remove:hover{background:#4e2730;color:#ffaaba}
+.cs-shelf button:focus-visible,button.cs-toggle:focus-visible{outline:2px solid #ffcf65;outline-offset:1px}
+.cs-shelf.cs-drag{border-color:#c2944c;cursor:grabbing}
+.cs-shelf.cs-drag *{cursor:grabbing}
+.cs-shelf.cs-drop{border-color:var(--cs-gold);background:#29281f}
+.cs-shelf .cs-card.cs-here{box-shadow:-3px 0 0 0 var(--cs-gold)}
+.cym .cym-chart .cym-cell.cs-mark>rect:first-child{stroke:#ffcd58;stroke-width:2px}
+.cym .cy-rank.cs-mark{box-shadow:inset 3px 0 #ffcd58}
+.cym .cy-jump button,.cym .cym-chart [data-symbol]{user-select:none}
+@media(max-width:660px),(pointer:coarse){
+  .cs-shelf{padding:7px 8px;gap:6px}
+  .cs-shelf .cs-grip{padding-inline:6px;min-width:14px;font-size:19px;line-height:42px}
+  .cs-shelf button.cs-remove{width:31px;min-height:41px}
+  .cs-shelf button.cs-name{min-height:40px;align-content:center}
+  .cs-shelf .cs-plus,.cs-shelf .cs-hint{font-size:12px}
+  .cs-shelf .cs-tray{gap:5px}
+}
+@media(max-width:540px){
+  .ct-panel .ct-head{flex-wrap:wrap}
+  .ct-panel .ct-title{flex-wrap:nowrap;gap:6px}
+}
+
+
+@media(max-width:660px){.cs-shelf .cs-tray{flex-basis:100%}}
+
 #dossier-search{position:relative;margin:16px 4% 0;max-width:1000px}
 #dossier-search .cy-finder{margin:0;padding:13px 18px;background:#10201c;border-color:#344f45}
 #viewer .cy-finder label,#dossier .cy-finder label{margin:0;line-height:1.45}
@@ -57,3 +116,12 @@ html.reviewing,html.reviewing body{overflow:hidden}
  #dossier-search .cy-finder input{flex-basis:0}
 }
 
+
+#dossier #dossier-links .cs-toggle{color:#ffcf65;font-size:20px;font-weight:600;min-width:38px;padding:3px}
+#dossier #dossier-links .cs-toggle[aria-pressed=true]{background:#342e1e;border-color:#998144}
+#dossier-links{flex-wrap:wrap}
+#dossier-shelf{background:#0f1e1c;border-color:#304741}
+#dossier-shelf .cs-card{background:#18312b;border-color:#344c44}
+#dossier-shelf .cs-name{display:flex;align-items:center}
+#dossier-shelf .cs-tray:empty{display:none}
+@media(max-width:365px){#dossier #dossier-links button{padding-inline:6px}}

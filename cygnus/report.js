@@ -362,6 +362,7 @@ function spread(ctx){
   const audit=comparison(d.options.screen,p);if(audit)root.append(audit);
   const occ=link('OCC 挂牌与持仓量','https://marketdata.theocc.com/series-search?symbolType=U&symbol='+encodeURIComponent(d.root));
   const barchart=link('Barchart 期权链','https://www.barchart.com/stocks/quotes/'+wire+'/options');
+  const funding=$('funding');funding.hidden=true;funding.replaceChildren();
   if(!p){root.append(line('本次不显示替代合约。'),links([barchart,occ]));return;}
   const yahoo=link('按到期日查链','https://finance.yahoo.com/quote/'+wire+'/options/?date='+Date.parse(p.expiry)/1000);
   const docs=link('OIC 结构说明','https://www.optionseducation.org/strategies/all-strategies');
@@ -373,9 +374,10 @@ function spread(ctx){
   const surface=div('research-calc'),area=div('');area.id='numbers';
   root.append(line(p.expiry+' 到期　·　OCC '+(d.options.bookSource==='cache'?'缓存 ':'查询 ')+when(d.options.checked),'small'),legs,
     links([barchart,yahoo,occ,docs]),surface,area);
+  ctx.funding=window.CygnusFunding?.mount(funding,p,d.spot,{surface,hv:d.study.hv});
   T.sensitivity(surface,p,d.spot,d.study.hv,values=>{
     if(ctx!==holder)return;
-    ctx.values=values;decision(ctx);numbers(ctx);
+    ctx.values=values;ctx.funding?.update(values);decision(ctx);numbers(ctx);
   });
   const price=surface.querySelector('input');
   root.append(chain(ctx,p,value=>{price.value=String(value);price.dispatchEvent(new Event('input'));}),assumptions(ctx,p));
@@ -666,6 +668,7 @@ function limitAge(ctx){
   $('review').classList.add('aged');
   const stale=$('overview');
   stale.replaceChildren(div('conclusion',node('h2','','待重新核验'),line('已停止显示旧方向与概率。资料读取于 '+when(d.generated)+'。')));
+  ctx.funding?.expire();
   $('numbers')?.replaceChildren();$('prediction').replaceChildren();
   $('spread').querySelectorAll('.ct-numbers,.ct-surface,.ct-sub').forEach(el=>el.replaceChildren());
   $('stories').replaceChildren(heading('03','新闻与研究需更新'));
