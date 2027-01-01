@@ -1,0 +1,59 @@
+.cy-finder{--cs-accent:#8cede0;display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0 16px;padding:13px 16px;background:#102321;border:1px solid #25463f;border-radius:12px;color:#ecfaf7;font:500 14px/1.5 system-ui,sans-serif}
+.cy-finder *{box-sizing:border-box}
+.cy-finder .cy-search-title{color:#ddfaf4;font-size:16px;letter-spacing:.03em;font-weight:660;margin-right:9px}
+.cy-finder input.cy-search-field{flex:1 1 200px;min-width:60px;width:100%;max-width:490px;font:inherit;font-size:16px;background:#071715;border:1px solid #466860;border-radius:8px;color:#fff;padding:8px 12px;min-height:44px}
+.cy-finder input::placeholder{color:#9db9b4;font-size:14px}
+.cy-finder button{border:1px solid #38635b;min-height:39px;border-radius:8px;background:#183431;color:var(--cs-accent);padding:6px 12px;font:inherit;cursor:pointer;letter-spacing:.02em}
+.cy-finder button.cy-search-submit{background:var(--cs-accent);font-weight:700;color:#0a302d;min-height:44px;padding:7px 18px}
+.cy-finder :is(button,input):focus-visible,.cy-finder button:hover{outline:2px solid var(--cs-accent);outline-offset:2px}
+.cy-finder .cy-chips,.cy-finder .cy-replies{display:flex;flex-wrap:wrap;gap:7px}
+.cy-finder .cy-replies,.cy-finder .cy-search-status{flex-basis:100%;margin:0}
+.cy-finder .cy-search-status{color:#ffcd98}
+.cy-finder [hidden]{display:none!important}
+@media(max-width:720px){
+ .cy-finder{gap:8px;padding:12px}
+ .cy-finder .cy-search-title{flex-basis:100%}
+ .cy-finder input.cy-search-field{flex-basis:0;max-width:none}
+ .cy-finder button.cy-search-submit{padding:7px 12px}
+ .cy-finder .cy-chips{flex-basis:100%;gap:4px}
+ .cy-finder .cy-chip{font-size:13px;padding:6px 8px;min-height:41px;flex:1 1 auto}
+}
+
+#dossier-search{position:relative;margin:16px 4% 0;max-width:1000px}
+#dossier-search .cy-finder{margin:0;padding:13px 18px;background:#10201c;border-color:#344f45}
+#viewer .cy-finder label,#dossier .cy-finder label{margin:0;line-height:1.45}
+#viewer .cy-finder input,#dossier .cy-finder input{margin:0;line-height:1.35;letter-spacing:.02em;min-height:44px}
+#dossier-selected{margin:0 0 12px;display:flex;flex-wrap:wrap;gap:8px}
+#dossier-selected[hidden]{display:none}
+#dossier-selected button,#dossier button:not(.cy-chip,.cy-search-submit){display:inline-flex;align-items:center;justify-content:center;min-height:42px;border:1px solid #416155;border-radius:8px;padding:5px 12px;background:#152b23;color:#ccf0e3;font:600 14px/1.5 system-ui,sans-serif;cursor:pointer}
+#dossier button:hover,#dossier-selected button:hover{border-color:#a0dfcd}
+#dossier button:focus-visible{outline:2px solid #7ef2c8;outline-offset:2px}
+html.reviewing,html.reviewing body{overflow:hidden}
+#dossier{color-scheme:dark;box-sizing:border-box;position:fixed;inset:0;width:min(1300px,96vw);height:95vh;height:95dvh;max-width:none;max-height:none;margin:auto;padding:0;background:#091310;color:#ecf6f0;overflow:hidden;border:1px solid #426356;border-radius:16px;box-shadow:0 18px 70px #0009}
+#dossier[open]{display:flex;flex-direction:column}
+#dossier::backdrop{background:#010906df}
+#dossier-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 2.5% 8px;border-bottom:1px solid #2f493e;background:#10201c}
+#dossier-switch{flex:1 1 390px;min-width:0}
+#dossier-switch .cy-finder{background:transparent;border:0;padding:0;margin:0;gap:8px}
+#dossier-switch .cy-finder input{max-width:390px;flex:1 1 80px}
+#dossier-switch .cy-finder label{width:auto;flex:0 0 auto}
+#dossier-links{display:flex;gap:9px;align-items:center}
+#dossier #dossier-close{font-size:23px;line-height:1;min-width:44px}
+#dossier-boundary{font-size:13px;line-height:1.5;letter-spacing:.01em;flex-basis:100%;margin:0;color:#b7cfc6}
+#dossier-content{position:relative;min-height:0;flex:1 1 auto;display:block}
+#dossier-content>iframe{display:block;width:100%;height:100%;max-width:none;min-height:0;margin:0;border:0;background:#091310}
+#dossier-content>p{position:absolute;top:2rem;left:5%;right:5%;color:#d3eee6;background:#10201c;text-align:center;padding:14px;border-radius:9px}
+@media(max-width:840px){
+ #dossier{width:100%;height:100vh;height:100dvh;border:0;border-radius:0;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+ #dossier-tools{gap:7px;padding:8px 3%}
+ #dossier-switch{flex:1 1 100%}
+ #dossier-switch .cy-finder label{display:none}
+ #dossier-links{width:100%;gap:7px}
+ #dossier #dossier-close{margin-left:auto}
+ #dossier-boundary{font-size:12px}
+ #dossier-search{margin-top:12px}
+ #dossier-search .cy-finder{padding:12px;gap:8px}
+ #dossier-search .cy-finder .cy-chip{min-height:40px}
+ #dossier-search .cy-finder input{flex-basis:0}
+}
+

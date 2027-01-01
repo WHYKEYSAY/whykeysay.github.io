@@ -75,7 +75,7 @@
     $('local-note').innerHTML = t.note;
     $('unlock-label').textContent = $('unlock').disabled ? t.unlocking : t.unlock;
     $('error').textContent = unlockError ? t.error : '';
-    window.CygnusResearch?.setLanguage(language); classroom.language();
+    window.CygnusDossier?.translate(language); window.CygnusResearch?.setLanguage(language); classroom.language();
     nextCheck(nextState,nextAt); mount(); status();
   }
   function bytes(value, expected, limit = MAX) {
@@ -292,7 +292,7 @@
     if (privateKey && $('automatic').checked) timer = setInterval(()=>{pull();classroom.refresh();},POLL_MS);
   }
   function lock() {
-    classroom.clear(); window.CygnusResearch?.lock();
+    window.CygnusDossier?.lock(); classroom.clear(); window.CygnusResearch?.lock();
     generation++; clearInterval(timer); clearInterval(freshnessTimer); timer = freshnessTimer = null;
     if (active) active.abort(); active = null;
     privateKey = null; recipientId = null; current = null; currentBundle = null; currentCommit = null; failure = ''; pulling = false;
@@ -438,7 +438,7 @@ const classroom = (() => {
   }
   for(const b of buttons)b.addEventListener('click',()=>go(b.dataset.view));
   $('classroom-retry').addEventListener('click',retry);
-  window.addEventListener('hashchange',()=>select(selected()));
+  window.addEventListener('hashchange',()=>{if(!location.hash.startsWith('#thesis/'))select(selected());});
   window.addEventListener('message',e=>{
     if(!privateKey||!frame||e.source!==frame.contentWindow||e.origin!==location.origin)return;
     const msg=e.data;
@@ -488,7 +488,7 @@ const classroom = (() => {
       if (attempt !== generation) return;
       privateKey = key; recipientId = r.recipient_id; display(fallback,'fallback');
       window.CygnusResearch?.unlock(key,recipientId,language);
-      $('gate').hidden = true; $('footer').hidden = true; $('viewer').hidden = false; classroom.open();
+      $('gate').hidden = true; $('footer').hidden = true; $('viewer').hidden = false; classroom.open(); window.CygnusDossier?.unlock(language);
       $('refresh').disabled = false; $('publication-summary').focus(); schedule(); freshnessTimer = setInterval(status,30000); pull();
     } catch (_) {
       if (attempt === generation) { unlockError = true; $('error').textContent = COPY[language].error; $('password').setAttribute('aria-invalid','true'); $('password').focus(); }

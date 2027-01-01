@@ -104,6 +104,7 @@
   }
   function showChoices(save=false, blocked=false) {
     const copy=pickerCopy[language], selected=parseSymbols();
+    window.CygnusDossier?.suggest(selected);
     const issue=!selected.every(validSymbol) ? 'invalid' : selected.length>2 ? 'limit' : '';
     if (save && key && !issue) {
       remembered=selected;
@@ -151,15 +152,15 @@
   function clock(value) { const d = typeof value === 'string' ? new Date(value) : null; return d && Number.isFinite(d.getTime()) ? d.toLocaleString(language==='zh'?'zh-CN':language==='fr'?'fr-CA':'en-CA',{timeZone:'America/Toronto'})+' · Toronto' : COPY[language].unknown; }
   async function request(path, options={}, authenticated=false) {
     const controller=new AbortController(); controllers.add(controller);
-    const timeout=setTimeout(()=>controller.abort(),15000);
+    const timeout=setTimeout(()=>controller.abort(),path==='/thesis'?52000:15000);
     try {
       const response=await fetch(BASE+path,{...options,headers:{...(options.body?{'Content-Type':'application/json'}:{}),...(authenticated?{Authorization:'Bearer '+token}:{}),...options.headers},credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
       if(response.redirected || !response.body || !(response.headers.get('content-type')||'').includes('application/json'))throw Error('offline');
       const reader=response.body.getReader(), chunks=[]; let size=0;
-      try { while(true){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>262144)throw Error('offline');chunks.push(part.value);} } catch(error){await reader.cancel();throw error;}
+      try { while(true){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>(path==='/thesis'?480000:262144))throw Error('offline');chunks.push(part.value);} } catch(error){await reader.cancel();throw error;}
       const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
       const data=JSON.parse(dec.decode(bytes));
-      if(!response.ok){if(response.status===401){token=null;expiry=0;}throw Error(data.error_code==='temporary_research_budget_exhausted'?'budget':data.error_code==='job_expired_or_unknown'?'expired':'offline');}
+      if(!response.ok){if(path==='/thesis'&&response.status===429)throw Error('busy');if(response.status===401){token=null;expiry=0;}throw Error(data.error_code==='temporary_research_budget_exhausted'?'budget':data.error_code==='job_expired_or_unknown'?'expired':'offline');}
       return data;
     } finally {clearTimeout(timeout);controllers.delete(controller);}
   }
@@ -251,5 +252,14 @@
   $('research-clear').addEventListener('click',clear);
   $('research-retry').addEventListener('click',async()=>{if(busy||!key)return;clearTimeout(timer);timer=null;started=Date.now();if(job){poll(epoch);return;}const version=epoch;busy=true;controls();try{await authenticate();if(version===epoch)status('ready');}catch(_){if(version===epoch)status('offline');}finally{if(version===epoch){busy=false;controls();}}});
   window.addEventListener('pagehide',lock);
-  window.CygnusResearch=Object.freeze({unlock,lock,setLanguage,suggestSymbols});setLanguage('zh');controls();
+  async function dossier(payload) {
+    const version=epoch;
+    if(!key)throw Error('locked');
+    await authenticate();
+    if(!key||version!==epoch)throw Error('locked');
+    const data=await request('/thesis',{method:'POST',body:JSON.stringify(payload)},true);
+    if(!key||version!==epoch)throw Error('locked');
+    return data;
+  }
+  window.CygnusResearch=Object.freeze({unlock,lock,setLanguage,suggestSymbols,dossier});setLanguage('zh');controls();
 })();

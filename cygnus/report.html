@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<title>核验逻辑 · Cygnus</title>
+
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; frame-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
+<link rel="stylesheet" href="./report.css?v=f50427699aad4c5b">
+<script defer src="./payoff.js?v=1d0de7ef3c3e50f7"></script>
+<script defer src="./report.js?v=0c991aac1fe3ca79"></script>
+</head>
+<body>
+<main class="shell">
+  <p id="notice" role="status" hidden></p>
+  <section id="opening" role="status">正在核对标的、行情和 OCC 挂牌记录…</section>
+  <article id="review" hidden>
+    <div class="intro">
+      <div id="identity"></div>
+    </div>
+    <section id="overview" aria-label="推演结论"></section>
+    <section class="card" id="company-lens" aria-label="个股独立核验" hidden></section>
+    <div class="columns">
+      <section class="card" id="trend" aria-label="技术面"></section>
+      <section class="card" id="spread" aria-label="合约与期权链"></section>
+      <section class="card" id="stories" aria-label="新闻与研究"></section>
+      <section class="card" id="events" aria-label="事件与预测市场"></section>
+    </div>
+    <section class="columns" id="prediction" aria-label="模型检验与宏观资料"></section>
+    <footer id="audit"></footer>
+  </article>
+  <noscript>核验页需要浏览器启用 JavaScript。</noscript>
+</main>
+</body>
+</html>
