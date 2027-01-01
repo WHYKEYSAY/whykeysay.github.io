@@ -169,7 +169,10 @@ function mount(host,options){
   on(document,'pointermove',during);on(document,'pointerup',stop);on(document,'pointercancel',stop);
   on(document,'click',silence);on(window,'blur',e=>{if(e.target===window)stop(e);});
   on(window,'focus',e=>{if(e.target===window)reload();});
-  on(document,'visibilitychange',reload);on(host,'lostpointercapture',stop);
+  on(document,'visibilitychange',reload);
+  // Touch starts with implicit capture on the grip. Transferring it to the
+  // shelf emits a loss on that child. Only losing the shelf cancels a drag.
+  on(host,'lostpointercapture',e=>{if(e.target===host)stop(e);});
   on(document,'keydown',e=>{if(e.key==='Escape')stop(e);});
   host.addEventListener('selectstart',e=>e.preventDefault(),{signal:ac.signal});
   draw();reload();
