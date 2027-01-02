@@ -26,8 +26,10 @@ const locale={
 function mount(host,options){
   const {read,write,open,locate,scope,chart,shortcuts,browser}=options;
   let items=[],prices={},drag=null,alive=true,pending=false,version=0,last='',mute=null,lang=locale.zh;
-  const label=node('b','cs-label'),plus=button('cs-plus','＋',()=>{
-    const code=locate?.();
+  const label=node('b','cs-label'),plus=button('cs-plus','＋',async()=>{
+    let code;
+    try{code=await locate?.();}catch{message(lang[7]);return;}
+    if(!alive||index(code)>=0)return;
     if(!valid(code)){message(lang[5]);return;}
     change([code,scope(code)],items.length);
   });
@@ -188,9 +190,9 @@ window.CygnusStars=Object.freeze({mount,clean});
   const $=id=>document.getElementById(id), F=window.CygnusFinder;
   const dialog=$('dossier'), slot=$('dossier-content'), actions=$('dossier-selected');
   const i18n={
-    zh:['个股核验','核验逻辑','股票代码或 ETF','关闭','复制链接','已复制','重新核验','在线核验仅使用公开资料，不含本机私有研究。','请复制地址栏链接','正在准备核验页…','核验页无法载入，请重新核验。'],
-    en:['Stock review','Review','Ticker or ETF','Close','Copy link','Copied','Refresh','Public sources only. The report is in Chinese.','Copy the address bar link','Opening the report…','Unable to load this report. Try again.'],
-    fr:['Analyse','Vérifier','Symbole ou FNB','Fermer','Copier le lien','Copié','Actualiser','Sources publiques uniquement. Rapport en chinois.','Copiez le lien de la barre d’adresse','Ouverture du rapport…','Chargement impossible. Réessayez.']
+    zh:['个股核验','核验逻辑','美加股票或 ETF，如 XIU.TO','关闭','复制链接','已复制','重新核验','在线核验仅使用公开资料，不含本机私有研究。','请复制地址栏链接','正在准备核验页…','核验页无法载入，请重新核验。'],
+    en:['Stock review','Review','US or Canadian ticker, e.g. XIU.TO','Close','Copy link','Copied','Refresh','Public sources only. The report is in Chinese.','Copy the address bar link','Opening the report…','Unable to load this report. Try again.'],
+    fr:['Analyse','Vérifier','Symbole ou FNB, p. ex. XIU.TO','Fermer','Copier le lien','Copié','Actualiser','Sources publiques uniquement. Rapport en chinois.','Copiez le lien de la barre d’adresse','Ouverture du rapport…','Chargement impossible. Réessayez.']
   };
   let unlocked=false, lang=i18n.zh, current='', target='', previous='', engaged=false;
   let serial=0,port=null,watchdog=0,feedback=0,chosen=[];
@@ -216,7 +218,14 @@ window.CygnusStars=Object.freeze({mount,clean});
     shelf=document.createElement('div');shelf.id='dossier-shelf';$('dossier-search').append(shelf);
     stars=window.CygnusStars.mount(shelf,{
       browser:true,read:loadStars,scope:()=>0,open,
-      locate:()=>F.normal($('dossier-search').querySelector('input').value),
+      locate:async()=>{
+        const raw=$('dossier-search').querySelector('input').value;
+        if(!F.valid(F.normal(raw)))return '';
+        const map=await F.route(catalog);
+        const code=F.resolve(raw,map);
+        if(code.endsWith('.TO')&&!map.has(code))throw Error('unknown listing');
+        return code;
+      },
       shortcuts:$('dossier-search').querySelector('.cy-chips'),
       write:(before,next)=>{
         if(JSON.stringify(loadStars().items)!==JSON.stringify(before))throw Error('conflict');
@@ -293,7 +302,7 @@ window.CygnusStars=Object.freeze({mount,clean});
     frame.title=s+' · '+lang[0];
     frame.setAttribute('sandbox','allow-scripts allow-popups allow-popups-to-escape-sandbox');
     frame.referrerPolicy='no-referrer';
-    frame.src='./report.html?v=7c599d547c41bd03#'+s+'/'+target;
+    frame.src='./report.html?v=ba78bae68ad47f7c#'+s+'/'+target;
     slot.replaceChildren(loader,frame);
     watchdog=setTimeout(()=>{if(version===serial&&!engaged)loader.textContent=lang[10];},10000);
   }

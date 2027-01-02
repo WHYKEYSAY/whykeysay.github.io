@@ -47,7 +47,50 @@ function heading(index,label,right){
 }
 const stat=(key,value,cls='')=>div('stat',node('small','',key),node('strong',cls,value));
 function links(list){return div('links',...list);}
+function canadaQuote(d){
+  return d.scope===13&&d.currency==='CAD'&&d.venue==='TSX'&&/^[A-Z][A-Z0-9]{0,7}\.TO$/.test(d.symbol)&&
+    ['ETF','股票','CDR'].includes(d.instrument)&&is(d.spot)&&d.spot>0&&is(d.ts)&&
+    Array.isArray(d.returns)&&d.returns.length===7&&d.options?.state==='tsx'&&!d.options.plan&&
+    d.options.symbol===d.symbol&&d.options.marketAsOf===d.asOf;
+}
+function presentCanada(d){
+  const t=d.study||{},g=t.strength,fmtCa=n=>is(n)?'C'+dollars(n):'—';
+  const move=n=>is(n)?(n>0?'+':'')+percent(n,2):'—';
+  const tone=n=>n>0?'positive':n<0?'negative':'';
+  const root=d.symbol.slice(0,-3),name=d.instrument==='CDR'?'加拿大存托凭证':d.instrument;
+  document.title=d.symbol+' · 加拿大行情 | Cygnus';
+  $('identity').replaceChildren(div('headline',node('h1','',d.symbol),node('strong','price',fmtCa(d.spot)),
+      pill(move(d.move),d.move>0?'sky':d.move<0?'amber':'')),
+    line('TSX  ·  '+name+'  ·  加元 CAD  ·  '+when(d.ts)+'  ·  '+(d.close?'收盘时段':'延迟行情'),'dim'));
+  for(const id of ['ibkrAI','funding','review-choice','company-lens','prediction']){
+    const area=$(id);if(!area)continue;area.hidden=true;
+    if(id!=='ibkrAI')area.replaceChildren();
+  }
+  const strength=g?T.strengthText(g):'历史样本不足';
+  const gap=v=>is(v)&&v>0?move((d.spot/v-1)*100):'—';
+  $('overview').replaceChildren(heading('TSX','加元走势',pill(strength,g?.side>0?'sky':g?.side<0?'amber':'')),
+    line('现价相对 20 日均线 '+gap(t.ma20)+'，相对 50 日均线 '+gap(t.ma50)+'。趋势分衡量走势强弱，不能当作盈利概率。'),
+    line('本页只核验多伦多上市的 '+d.symbol+'，不换算美元，也不套用美股行业评分或期权合约。','dim'));
+  const chart=div('chart');
+  T.chart(chart,t,'CAD');
+  $('trend').replaceChildren(heading('01','加元价格与均线'),chart,div('stats four',
+      stat('前 20 日低',fmtCa(t.low)),stat('前 20 日高',fmtCa(t.high)),stat('RSI 14',txt(t.rsi,1)),stat('HV20',percent(t.hv,2))));
+  const boxes=['近一周','近一个月','近三个月','近半年','年初至今','近一年'].map((key,i)=>
+        stat(key,move(d.returns[i+1]),tone(d.returns[i+1])));
+  $('spread').replaceChildren(heading('02','区间涨跌'),div('stats three',...boxes),
+    line('区间涨跌按加元收盘价比较，未计入分红和换汇。','mini'));
+  $('stories').replaceChildren(heading('03','核验依据'),
+    line('趋势分使用价格与均线位置、近期持续性和涨跌幅度。历史不足时保留空缺。'),
+    line(d.instrument==='CDR'?'CDR 是在加拿大挂牌的存托凭证，与美国原股分别报价。':d.instrument==='ETF'?'ETF 报价为交易所成交价，可能偏离基金净值。':'若同一公司在美国挂牌，两个市场的计价币种和交易时段可能不同。','dim'));
+  $('events').replaceChildren(heading('04','原始行情'),
+    links([link('TradingView · TSX','https://www.tradingview.com/chart/?symbol='+encodeURIComponent('TSX:'+root)+'&interval=D'),
+           link('Yahoo 历史价格','https://finance.yahoo.com/quote/'+d.symbol+'/history/')]),
+    line('交易所取多伦多，货币取 CAD。请核对代码后缀与最后成交时间。','mini'));
+  $('audit').replaceChildren(line(d.source+'  ·  行情核对 '+when(d.checked)+'  ·  仅供研究'));
+}
+
 function validOptions(d){
+  if(d.symbol?.endsWith('.TO')||d.currency==='CAD'||d.venue==='TSX')return canadaQuote(d);
   const x=d.options;
   return x&&x.version===2&&x.symbol===d.symbol&&x.marketAsOf===d.asOf&&Number.isInteger(x.checked)&&
     !Object.hasOwn(x,'pairs')&&
@@ -679,13 +722,14 @@ function limitAge(ctx){
 function channel(){
   const [s,id,...extra]=location.hash.slice(1).split('/');
   if(extra.length||!s||!codes.test(s)||s.length>11||!/^[a-f0-9]{32}$/.test(id||'')||parent===window){
-    $('opening').textContent='请在 Cygnus 首页解锁后输入美股代码。';return;
+    $('opening').textContent='请在 Cygnus 首页解锁后输入股票或 ETF 代码。';return;
   }
   const ch=new MessageChannel(), port=ch.port1;
   const start=Date.now();
-  $('opening').textContent='正在核对 '+s+' 的行情、合约和历史样本…';
+  const loading='正在核对 '+s+(s.endsWith('.TO')?' 的多伦多加元行情':' 的行情、合约和历史样本');
+  $('opening').textContent=loading+'…';
   const clock=setInterval(()=>{
-    $('opening').textContent='正在核对 '+s+' 的行情、合约和历史样本 · '+Math.floor((Date.now()-start)/1000)+' 秒';
+    $('opening').textContent=loading+' · '+Math.floor((Date.now()-start)/1000)+' 秒';
   },1000);
   function failure(message){
     $('review').hidden=true;$('opening').hidden=false;$('opening').textContent=message;
@@ -698,6 +742,14 @@ function channel(){
     if(!d||v.executable!==false||v.version!==1||v.source!=='nas-public'||d.symbol!==s||
        !Number.isInteger(d.scope)||d.scope<0||d.scope>13||!validOptions(d)||!is(Date.parse(d.asOf))){
       failure('暂时未能核验 '+s+'。请确认代码与数据可用性，稍后重试。');return;
+    }
+    if(canadaQuote(d)){
+      $('spread').setAttribute('aria-label','区间涨跌');
+      $('stories').setAttribute('aria-label','核验依据');
+      $('events').setAttribute('aria-label','原始行情');
+      presentCanada(d);
+      $('review').hidden=false;$('opening').hidden=true;
+      return;
     }
     const ctx=holder={data:d,active:d.options.plan,missing:false,changed:false,ev:null,pending:true};
     $('review').hidden=false;$('opening').hidden=true;

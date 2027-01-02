@@ -500,7 +500,8 @@ function hover(r,board,s){
   if(t)out.push(label(t,s)[0]+'  ·  单击看地形');
   return out.join('\n');
 }
-function chart(root,t){
+function chart(root,t,currency='USD'){
+  const quotePrice=n=>currency==='CAD'&&available(n)?'C'+price(n):price(n);
   if(!finiteHistory(t)){
     root.append(el('p','ct-sub','价格历史不足，暂不画推演图。'));return;
   }
@@ -509,9 +510,9 @@ function chart(root,t){
   const lo=Math.min(...all),hi=Math.max(...all), pad=Math.max((hi-lo)*.12,hi*.001);
   const x=i=>l+(r-l)*i/(n-1), y=v=>top+(bt-top)*(hi+pad-v)/(hi-lo+2*pad);
   const figure=svg('svg',{class:'ct-plot',viewBox:'0 0 434 128',role:'img',
-     'aria-label':'最近 '+n+' 个交易日价格，最后价格 '+price(values[n-1])+'，前20日收盘区间 '+price(t.low)+' 至 '+price(t.high)});
+     'aria-label':'最近 '+n+' 个交易日价格，最后价格 '+quotePrice(values[n-1])+'，前20日收盘区间 '+quotePrice(t.low)+' 至 '+quotePrice(t.high)});
   const legend=el('div','ct-legend');
-  const readout=el('span','ct-readout','近 '+n+' 日 · '+price(values[n-1]));
+  const readout=el('span','ct-readout','近 '+n+' 日 · '+quotePrice(values[n-1]));
   legend.append(readout,el('span','ct-ma','SMA20  '+fmt(t.ma20)),el('span','ct-mb','SMA50  '+fmt(t.ma50)));
   const levels=[[t.high,'高'],[t.low,'低']];
   if(available(t.low)&&available(t.high)){
@@ -534,7 +535,7 @@ function chart(root,t){
     for(const key of ['x1','x2'])ruler.setAttribute(key,x(i));
     ruler.setAttribute('opacity',i===n-1?0:.5);
     dot.setAttribute('cx',x(i));dot.setAttribute('cy',y(values[i]));
-    readout.textContent=(n-i<=1?'近 '+n+' 日':(n-1-i)+' 日前')+' · '+price(values[i]);
+    readout.textContent=(n-i<=1?'近 '+n+' 日':(n-1-i)+' 日前')+' · '+quotePrice(values[i]);
   }
   figure.addEventListener('pointermove',e=>{
     const b=figure.getBoundingClientRect();

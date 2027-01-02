@@ -3,16 +3,25 @@
 (() => {
 'use strict';
 let directory=null;
-const normal=value=>String(value??'').trim().toUpperCase().replace(/^\$/,'').replace(/\.US$/,'').replace(/^([A-Z]+)-([A-Z])$/,'$1.$2');
+const normal=value=>String(value??'').trim().toUpperCase().replace(/^\$/,'').replace(/^TSX:([A-Z][A-Z0-9]*)$/,'$1.TO').replace(/[.:]CA$/,'.TO').replace(/[.:]US$/,'').replace(/^([A-Z]+)-([A-Z])$/,'$1.$2');
 const valid=s=>s.length<=11&&/^[A-Z][A-Z0-9]{0,7}(?:\.[A-Z0-9]{1,3})?$/.test(s);
 const read=()=>window.CygnusResearch.dossier({mode:'catalog'});
+function resolve(value,map){
+  const s=normal(value);
+  if(/[.:]US$/i.test(String(value).trim())||map.has(s))return s;
+  return map.has(s+'.TO')?s+'.TO':s;
+}
 function route(source=read){
   if(!directory)directory=source().then(raw=>{
     const map=new Map();
     for(const [s,k] of Object.entries(raw||{})){
-      if(valid(s)&&Number.isInteger(k)&&k>=0&&k<=12)map.set(s,k);
+      if(valid(s)&&Number.isInteger(k)&&k>=0&&(k<=12||k===13&&s.endsWith('.TO')))map.set(s,k);
     }
     if(!map.size)throw Error('directory');
+    map.set('WEAT',12);
+    // TSX coverage mirrors the read-only price service. Never infer a US contract from a TSX code.
+    const toronto='AAPL ABX AC AEM AMD AMZN ATD ATZ AVGO BAM BB BCE BIP BMO BN BNS BRK BTCC CASH CBIL CCO CLS CM CNQ CNR COST CP CSU CVE DIS DOL EMA ENB EQB ETHX FFH FNV FTS GOOG GSY GWO H HDIV HMAX HXQ HXS HXT HYLD IAG IFC IMO K L LSPD META MFC MG MRU MSFT NA NFLX NTR NVDA OTEX POW PPL PSA QQC QSR RY SHOP SLF SU T TD TDB TEC TFII TOU TPU TRI TRP TSLA TTP VAB VBAL VCE VCN VCNS VDY VEE VEQT VFV VGRO VI VIU VSB VSP VUN VXC WCN WFG WN WPM WSP XAW XBAL XBB XCB XDIV XDV XEC XEF XEG XEI XEQT XFN XGD XGRO XHC XIC XIT XIU XLB XMA XQQ XRE XSB XSP XST XUS XUU ZAG ZBAL ZCB ZCN ZCS ZDB ZDV ZEA ZEB ZEM ZEQT ZFL ZGRO ZLB ZMMK ZQQ ZRE ZSP ZST ZUQ ZWB ZWC ZWH ZWU';
+    for(const symbol of toronto.split(' '))map.set(symbol+'.TO',13);
     return map;
   }).catch(err=>{directory=null;throw err;});
   return directory;
@@ -27,7 +36,7 @@ function mount(host,{catalog=read,onOpen=visit,quick=true}={}){
   const field=el('input','cy-search-field'),submit=el('button','cy-search-submit','核验逻辑');
   const labelId=host.id+'-code';
   label.htmlFor=field.id=labelId;field.type='search';field.autocapitalize='characters';field.spellcheck=false;
-  field.autocomplete='off';field.maxLength=19;field.placeholder='美股或 ETF 代码，如 CSCO';field.enterKeyHint='search';
+  field.autocomplete='off';field.maxLength=19;field.placeholder='美加股票或 ETF，如 XIU.TO';field.enterKeyHint='search';
   const chips=el('div','cy-chips'),status=el('p','cy-search-status'),results=el('div','cy-replies');
   status.setAttribute('role','status');status.id=host.id+'-status';field.setAttribute('aria-describedby',status.id);
   results.hidden=true;status.hidden=true;results.id=host.id+'-items';field.setAttribute('aria-controls',results.id);
@@ -40,12 +49,14 @@ function mount(host,{catalog=read,onOpen=visit,quick=true}={}){
   }
   let seq=0;
   async function go(value){
-    const s=normal(value),id=++seq;
+    let s=normal(value);const id=++seq;
     close();notify('');
-    if(!valid(s)){notify('请输入一个完整美股或 ETF 代码。');field.focus();return;}
+    if(!valid(s)){notify('请输入一个完整的美加股票或 ETF 代码。');field.focus();return;}
     try{
       const map=await route(catalog);
       if(id!==seq)return;
+      s=resolve(value,map);
+      if(s.endsWith('.TO')&&!map.has(s)){notify('加拿大精选目录暂未收录该代码。');return;}
       if(!map.has(s))notify('按单股核对美股上市信息…');
       field.value=s;
       await onOpen(s,map.get(s)??13);
@@ -57,8 +68,8 @@ function mount(host,{catalog=read,onOpen=visit,quick=true}={}){
     try{
       const map=await route(catalog);
       if(id!==seq||document.activeElement!==field)return;
-      const found=Array.from(map.keys()).filter(v=>v.startsWith(s)).sort((a,b)=>a.length-b.length||a.localeCompare(b)).slice(0,6);
-      for(const v of found)results.append(chip(v,v+(map.get(v)===12?' · ETF':'')));
+      const found=Array.from(map.keys()).filter(v=>v.startsWith(s)&&(!/[.:]US$/i.test(field.value.trim())||!v.endsWith('.TO'))).sort((a,b)=>Number(b===s)-Number(a===s)||Number(b===s+'.TO')-Number(a===s+'.TO')||a.length-b.length||a.localeCompare(b)).slice(0,6);
+      for(const v of found)results.append(chip(v,v+(v.endsWith('.TO')?' · TSX · CAD':map.get(v)===12?' · ETF':'')));
       results.hidden=!found.length;field.setAttribute('aria-expanded',String(!!found.length));
     }catch{}
   }
@@ -74,9 +85,9 @@ function mount(host,{catalog=read,onOpen=visit,quick=true}={}){
   });
   form.addEventListener('focusout',()=>setTimeout(()=>{if(!form.contains(document.activeElement))close();},140));
   submit.type='submit';form.append(label,field,submit);
-  if(quick){for(const s of ['SPY','QQQ','IWM','CSCO','PLTR'])chips.append(chip(s));form.append(chips);}
+  if(quick){for(const s of ['SPY','QQQ','IWM','CSCO','PLTR','XIU.TO'])chips.append(chip(s));form.append(chips);}
   form.append(results,status);host.replaceChildren(form);
   return {go,reset(){++seq;directory=null;field.value='';close();notify('');},focus(){field.focus();}};
 }
-window.CygnusFinder=Object.freeze({mount,normal,valid,route,visit});
+window.CygnusFinder=Object.freeze({mount,normal,valid,route,visit,resolve});
 })();
